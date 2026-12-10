@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use eframe::egui;
 
-use crate::{cartoes, dados, janela, lateral, moldura, tema};
+use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
 pub enum Secao {
@@ -49,7 +49,7 @@ impl Secao {
         }
     }
 
-    fn descricao(self) -> &'static str {
+    pub fn descricao(self) -> &'static str {
         match self {
             Secao::Inicio => "Por onde você quer começar?",
             Secao::Programas => "Marque o que deseja instalar.",
@@ -113,16 +113,15 @@ impl App {
         moldura::aba_titulo(&pintor, p, self.secao.titulo());
         let barra_topo = moldura::barra_topo(&pintor, p, self.secao.descricao());
 
-        let acao = self.acao();
         let mut fim_conteudo = p.bottom() - 12.0;
-        if let Some((botao, selecionados)) = acao {
+        if let Some((botao, marcados)) = self.acao() {
             let area = moldura::area_barra_acao(p);
             moldura::barra_acao(&pintor, area);
             fim_conteudo = area.top() - 10.0;
             let interior = area.shrink2(egui::vec2(14.0, 0.0));
             let layout = egui::Layout::left_to_right(egui::Align::Center);
             ui.scope_builder(egui::UiBuilder::new().max_rect(interior).layout(layout), |ui| {
-                barra_de_acao(ui, botao, selecionados)
+                barra_de_acao(ui, botao, marcados)
             });
         }
 
@@ -151,11 +150,17 @@ impl App {
     }
 
     fn conteudo(&mut self, ui: &mut egui::Ui) {
-            egui::ScrollArea::vertical()
-                .id_salt(self.secao.titulo())
-                .auto_shrink(false)
-                .show(ui, |ui| match self.secao {
-                    Secao::Inicio => self.inicio(ui),
+        /// Faixa à direita onde a barra de rolagem aparece, por cima do conteúdo.
+        const RESERVA_ROLAGEM: f32 = 14.0;
+
+        let mut ir = None;
+        egui::ScrollArea::vertical()
+            .id_salt(self.secao.titulo())
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - RESERVA_ROLAGEM);
+                match self.secao {
+                    Secao::Inicio => ir = inicio::mostrar(ui, &mut self.programas),
                     Secao::Programas => cartoes::grupos(ui, dados::PROGRAMAS, &mut self.programas),
                     Secao::Ajustes => cartoes::grupos(ui, dados::AJUSTES, &mut self.ajustes),
                     Secao::Limpeza => cartoes::grupos(ui, dados::LIMPEZA, &mut self.limpeza),
@@ -167,7 +172,11 @@ impl App {
                         ui.add_space(20.0);
                         ui.vertical_centered(|ui| ui.weak("Nenhuma opção por enquanto."));
                     }
-                });
+                }
+            });
+        if let Some(secao) = ir {
+            self.ir_para(secao);
+        }
     }
 
     fn ir_para(&mut self, secao: Secao) {
@@ -187,40 +196,26 @@ impl App {
         }
     }
 
-    fn inicio(&mut self, ui: &mut egui::Ui) {
-        for secao in &Secao::PRINCIPAIS[1..] {
-            tema::quadro().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.strong(secao.titulo());
-                        ui.weak(secao.descricao());
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Abrir").clicked() {
-                            self.ir_para(*secao);
-                        }
-                    });
-                });
-            });
-        }
-    }
-
-    /// Texto do botão principal e quantos itens estão marcados na tela atual.
-    fn acao(&self) -> Option<(&'static str, usize)> {
+    /// Texto do botão principal e os itens marcados na tela atual.
+    fn acao(&mut self) -> Option<(&'static str, &mut BTreeSet<&'static str>)> {
         match self.secao {
-            Secao::Programas => Some(("Instalar selecionados", self.programas.len())),
-            Secao::Ajustes => Some(("Aplicar ajustes", self.ajustes.len())),
-            Secao::Limpeza => Some(("Analisar", self.limpeza.len())),
+            Secao::Programas => Some(("Instalar", &mut self.programas)),
+            Secao::Ajustes => Some(("Aplicar ajustes", &mut self.ajustes)),
+            Secao::Limpeza => Some(("Analisar", &mut self.limpeza)),
             Secao::Inicio | Secao::Inicializacao | Secao::Configuracoes => None,
         }
     }
 }
 
-fn barra_de_acao(ui: &mut egui::Ui, botao: &str, selecionados: usize) {
-    ui.label(format!("Selecionados: {selecionados}"));
+fn barra_de_acao(ui: &mut egui::Ui, botao: &str, marcados: &mut BTreeSet<&'static str>) {
+    botoes::contador(ui, &format!("Selecionados: {}", marcados.len()));
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.add_enabled(false, egui::Button::new(botao))
-            .on_disabled_hover_text("Esta função ainda será criada.");
+        let tem_marcados = !marcados.is_empty();
+        botoes::principal(ui, botao, tem_marcados)
+            .on_hover_text("Por enquanto não executa nada: esta função vem na próxima etapa.");
+        ui.add_space(4.0);
+        if botoes::secundario(ui, "Limpar seleção", tem_marcados).clicked() {
+            marcados.clear();
+        }
     });
 }

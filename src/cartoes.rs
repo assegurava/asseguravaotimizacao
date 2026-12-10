@@ -20,13 +20,24 @@ pub fn grupos(ui: &mut egui::Ui, grupos: &[Grupo], marcados: &mut BTreeSet<&'sta
         }
         faixa_grupo(ui, grupo.titulo);
         ui.add_space(8.0);
-        grade(ui, grupo.itens, marcados);
+        if let Some(n) = grade(ui, grupo.itens, |item| marcados.contains(item.id)) {
+            let id = grupo.itens[n].id;
+            if !marcados.remove(id) {
+                marcados.insert(id);
+            }
+        }
     }
     ui.add_space(8.0);
 }
 
+/// Cartões que funcionam como atalhos, sem marcação.
+/// Devolve a posição do cartão clicado.
+pub fn atalhos(ui: &mut egui::Ui, itens: &[Item]) -> Option<usize> {
+    grade(ui, itens, |_| false)
+}
+
 /// Faixa azul com as pontas cortadas e uma linha seguindo até a borda.
-fn faixa_grupo(ui: &mut egui::Ui, titulo: &str) {
+pub fn faixa_grupo(ui: &mut egui::Ui, titulo: &str) {
     const ALTURA: f32 = 26.0;
     const CORTE: f32 = 10.0;
 
@@ -55,10 +66,12 @@ fn faixa_grupo(ui: &mut egui::Ui, titulo: &str) {
     texto_com_sombra(&pintor, pos2(l + CORTE + 12.0, m - texto.size().y / 2.0), texto);
 }
 
-fn grade(ui: &mut egui::Ui, itens: &'static [Item], marcados: &mut BTreeSet<&'static str>) {
+/// Desenha os cartões em linhas. Devolve a posição do cartão clicado.
+fn grade(ui: &mut egui::Ui, itens: &[Item], marcado: impl Fn(&Item) -> bool) -> Option<usize> {
     let largura = ui.available_width();
     let colunas = (((largura + ESPACO) / (LARGURA_MINIMA + ESPACO)).floor() as usize).max(1);
     let largura_cartao = (largura - ESPACO * (colunas - 1) as f32) / colunas as f32;
+    let mut clicado = None;
 
     for (n, linha) in itens.chunks(colunas).enumerate() {
         if n > 0 {
@@ -66,15 +79,14 @@ fn grade(ui: &mut egui::Ui, itens: &'static [Item], marcados: &mut BTreeSet<&'st
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = ESPACO;
-            for item in linha {
-                if cartao(ui, item, marcados.contains(item.id), largura_cartao) {
-                    if !marcados.remove(item.id) {
-                        marcados.insert(item.id);
-                    }
+            for (k, item) in linha.iter().enumerate() {
+                if cartao(ui, item, marcado(item), largura_cartao) {
+                    clicado = Some(n * colunas + k);
                 }
             }
         });
     }
+    clicado
 }
 
 /// Desenha um cartão. Devolve `true` se ele foi clicado.

@@ -89,6 +89,14 @@ pub const PROGRAMAS: &[Grupo] = &[
     },
 ];
 
+/// Programas do "Pacote essencial" da tela Início.
+pub const ESSENCIAIS: &[&str] = &["google-chrome", "7zip", "vlc", "everything"];
+
+/// Procura um programa pelo ID.
+pub fn programa(id: &str) -> Option<&'static Item> {
+    PROGRAMAS.iter().flat_map(|grupo| grupo.itens).find(|item| item.id == id)
+}
+
 pub const AJUSTES: &[Grupo] = &[
     Grupo {
         titulo: "Seguros",

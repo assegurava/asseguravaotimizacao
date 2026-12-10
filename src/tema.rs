@@ -89,12 +89,3 @@ fn instalar_fontes(ctx: &egui::Context) {
     fontes.families.insert(fonte_titulo(), titulo);
     ctx.set_fonts(fontes);
 }
-
-/// Moldura dos cartões e quadros.
-pub fn quadro() -> egui::Frame {
-    egui::Frame::new()
-        .fill(PAINEL)
-        .stroke(Stroke::new(1.0, BORDA))
-        .corner_radius(10.0)
-        .inner_margin(14.0)
-}
