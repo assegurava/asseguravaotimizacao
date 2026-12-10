@@ -1,9 +1,10 @@
-//! Interface do aplicativo. Por enquanto nada aqui altera o Windows.
+//! Interface do aplicativo. Só a tela Programas mexe no Windows, pelo instalador.
 
 use std::collections::BTreeSet;
 
 use eframe::egui;
 
+use crate::instalador::{Estado, Instalador, Winget};
 use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -61,7 +62,6 @@ impl Secao {
     }
 }
 
-#[derive(Default)]
 pub struct App {
     /// Se o fundo em volta da moldura é transparente.
     transparente: bool,
@@ -72,10 +72,16 @@ pub struct App {
     programas: BTreeSet<&'static str>,
     ajustes: BTreeSet<&'static str>,
     limpeza: BTreeSet<&'static str>,
+    instalador: Instalador,
+    /// Se a janela "Antes de instalar" está aberta.
+    confirmar_instalacao: bool,
+    /// Se a janela estava em foco no quadro anterior.
+    tinha_foco: bool,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.conferir_ao_voltar_foco(ui.ctx());
         let fundo = egui::Frame::new().fill(self.cor_fundo());
         egui::CentralPanel::default().frame(fundo).show(ui, |ui| self.moldura(ui));
     }
@@ -86,8 +92,29 @@ impl eframe::App for App {
 }
 
 impl App {
-    pub fn novo(transparente: bool) -> Self {
-        Self { transparente, ..Default::default() }
+    pub fn novo(transparente: bool, ctx: &egui::Context) -> Self {
+        Self {
+            transparente,
+            secao: Secao::default(),
+            historico: Vec::new(),
+            menu_recolhido: false,
+            programas: BTreeSet::new(),
+            ajustes: BTreeSet::new(),
+            limpeza: BTreeSet::new(),
+            instalador: Instalador::novo(ctx),
+            confirmar_instalacao: false,
+            tinha_foco: true,
+        }
+    }
+
+    /// Ao voltar para a janela (por exemplo, depois de desinstalar algo nas
+    /// Configurações do Windows), a tela Programas confere tudo de novo.
+    fn conferir_ao_voltar_foco(&mut self, ctx: &egui::Context) {
+        let foco = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        if foco && !self.tinha_foco && self.secao == Secao::Programas {
+            self.instalador.verificar();
+        }
+        self.tinha_foco = foco;
     }
 
     fn cor_fundo(&self) -> egui::Color32 {
@@ -114,15 +141,22 @@ impl App {
         let barra_topo = moldura::barra_topo(&pintor, p, self.secao.descricao());
 
         let mut fim_conteudo = p.bottom() - 12.0;
-        if let Some((botao, marcados)) = self.acao() {
+        if self.secao != Secao::Inicio && self.acao().is_some() {
             let area = moldura::area_barra_acao(p);
             moldura::barra_acao(&pintor, area);
             fim_conteudo = area.top() - 10.0;
             let interior = area.shrink2(egui::vec2(14.0, 0.0));
             let layout = egui::Layout::left_to_right(egui::Align::Center);
             ui.scope_builder(egui::UiBuilder::new().max_rect(interior).layout(layout), |ui| {
-                barra_de_acao(ui, botao, marcados)
+                if self.secao == Secao::Programas {
+                    self.barra_programas(ui);
+                } else if let Some((botao, marcados)) = self.acao() {
+                    barra_de_acao(ui, botao, marcados);
+                }
             });
+        }
+        if self.confirmar_instalacao {
+            self.janela_confirmar(ui);
         }
 
         let conteudo = egui::Rect::from_min_max(
@@ -161,7 +195,12 @@ impl App {
                 ui.set_max_width(ui.available_width() - RESERVA_ROLAGEM);
                 match self.secao {
                     Secao::Inicio => ir = inicio::mostrar(ui, &mut self.programas),
-                    Secao::Programas => cartoes::grupos(ui, dados::PROGRAMAS, &mut self.programas),
+                    Secao::Programas => {
+                        let instalador = &self.instalador;
+                        cartoes::grupos_com_situacao(ui, dados::PROGRAMAS, &mut self.programas, |item| {
+                            situacao_programa(instalador, item.id)
+                        });
+                    }
                     Secao::Ajustes => cartoes::grupos(ui, dados::AJUSTES, &mut self.ajustes),
                     Secao::Limpeza => cartoes::grupos(ui, dados::LIMPEZA, &mut self.limpeza),
                     Secao::Inicializacao => {
@@ -198,13 +237,119 @@ impl App {
             if self.historico.len() > 20 {
                 self.historico.remove(0);
             }
-            self.secao = secao;
+            self.mudar_secao(secao);
         }
     }
 
     fn voltar(&mut self) {
         if let Some(anterior) = self.historico.pop() {
-            self.secao = anterior;
+            self.mudar_secao(anterior);
+        }
+    }
+
+    fn mudar_secao(&mut self, secao: Secao) {
+        self.secao = secao;
+        if secao == Secao::Programas {
+            self.instalador.verificar();
+        }
+    }
+
+    /// Rodapé da tela Programas: instalar, ou o progresso da fila.
+    fn barra_programas(&mut self, ui: &mut egui::Ui) {
+        if self.instalador.ocupado() {
+            let (feitos, total) = self.instalador.progresso();
+            let atual = (feitos + 1).min(total);
+            botoes::contador(ui, &format!("Instalando {atual} de {total}"));
+            ui.add_space(8.0);
+            ui.spinner();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let cancelando = self.instalador.cancelando();
+                let texto = if cancelando { "Cancelando..." } else { "Cancelar" };
+                if botoes::secundario(ui, texto, !cancelando)
+                    .on_hover_text("Para a fila depois do programa que está instalando agora.")
+                    .clicked()
+                {
+                    self.instalador.cancelar();
+                }
+            });
+            return;
+        }
+
+        botoes::contador(ui, &format!("Selecionados: {}", self.programas.len()));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let tem_marcados = !self.programas.is_empty();
+            let winget = self.instalador.winget();
+            let pode = tem_marcados && winget == Winget::Disponivel;
+            let mut instalar = botoes::principal(ui, "Instalar", pode);
+            instalar = match winget {
+                Winget::Conferindo => instalar.on_hover_text("Conferindo o instalador do Windows..."),
+                Winget::Ausente => instalar.on_hover_text(
+                    "O winget não foi encontrado. Atualize o \"Instalador de Aplicativo\" na Microsoft Store.",
+                ),
+                Winget::Disponivel => instalar,
+            };
+            if instalar.clicked() {
+                self.confirmar_instalacao = true;
+            }
+            ui.add_space(4.0);
+            if botoes::secundario(ui, "Limpar seleção", tem_marcados).clicked() {
+                self.programas.clear();
+            }
+        });
+    }
+
+    /// Janela "Antes de instalar", com a lista e o aviso das licenças.
+    fn janela_confirmar(&mut self, ui: &mut egui::Ui) {
+        let quadro = egui::Frame::new()
+            .fill(tema::PAINEL)
+            .stroke(egui::Stroke::new(3.0, tema::CONTORNO))
+            .corner_radius(10.0)
+            .inner_margin(18.0);
+        let mut fechar = false;
+        let mut instalar = false;
+        let resposta = egui::Modal::new(egui::Id::unique("confirmar-instalacao"))
+            .frame(quadro)
+            .show(ui.ctx(), |ui| {
+                ui.set_width(380.0);
+                ui.label(
+                    egui::RichText::new("ANTES DE INSTALAR")
+                        .font(egui::FontId::new(22.0, tema::fonte_titulo()))
+                        .color(tema::AZUL_CLARO),
+                );
+                ui.add_space(8.0);
+                ui.label("Estes programas serão baixados do site oficial e instalados:");
+                ui.add_space(4.0);
+                for id in &self.programas {
+                    if let Some(programa) = dados::programa(id) {
+                        ui.label(egui::RichText::new(format!("•  {}", programa.nome)).strong());
+                    }
+                }
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Ao continuar, você aceita a licença de cada programa. \
+                         O Windows pode pedir permissão de administrador para alguns deles.",
+                    )
+                    .size(13.0)
+                    .color(tema::TEXTO_FRACO),
+                );
+                ui.add_space(14.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    instalar = botoes::principal(ui, "Instalar", true).clicked();
+                    ui.add_space(4.0);
+                    fechar = botoes::secundario(ui, "Voltar", true).clicked();
+                });
+            });
+        if resposta.should_close() {
+            fechar = true;
+        }
+        if instalar {
+            let fila: Vec<_> = std::mem::take(&mut self.programas).into_iter().collect();
+            self.instalador.instalar(fila);
+            fechar = true;
+        }
+        if fechar {
+            self.confirmar_instalacao = false;
         }
     }
 
@@ -216,6 +361,32 @@ impl App {
             Secao::Limpeza => Some(("Analisar", &mut self.limpeza)),
             Secao::Inicio | Secao::Inicializacao | Secao::Configuracoes => None,
         }
+    }
+}
+
+/// O que aparece na etiqueta do cartão de um programa.
+fn situacao_programa(instalador: &Instalador, id: &str) -> Option<cartoes::Situacao> {
+    let situacao = |texto, cor, travado, dica: Option<String>| cartoes::Situacao { texto, cor, travado, dica };
+    match instalador.estado(id)? {
+        Estado::Verificando => Some(situacao("Conferindo...", tema::TEXTO_FRACO, false, None)),
+        Estado::NaoInstalado => None,
+        Estado::Instalado => Some(situacao(
+            "Instalado",
+            tema::VERDE,
+            true,
+            Some("Este programa já está instalado.".into()),
+        )),
+        Estado::NaFila => Some(situacao("Na fila", tema::TEXTO_FRACO, true, None)),
+        Estado::Instalando => Some(situacao("Instalando...", tema::AZUL_CLARO, true, None)),
+        Estado::Falhou(codigo) => Some(situacao(
+            "Falhou",
+            tema::VERMELHO,
+            false,
+            Some(format!(
+                "A instalação não terminou (código 0x{codigo:08X}). \
+                 Se você recusou o pedido de administrador, marque e tente de novo."
+            )),
+        )),
     }
 }
 

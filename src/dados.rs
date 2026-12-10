@@ -20,6 +20,8 @@ pub struct Item {
     pub etiqueta: &'static str,
     pub tom: Tom,
     pub logo: Option<Logo>,
+    /// ID do programa no winget (confira com `winget show --id ... --exact`).
+    pub winget: Option<&'static str>,
 }
 
 /// Imagem embutida no app: o nome usado pelo egui e os bytes do arquivo.
@@ -59,15 +61,16 @@ macro_rules! logo {
     };
 }
 
-/// Programa para instalar, com o logotipo original.
+/// Programa para instalar, com o ID do winget e o logotipo original.
 const fn programa_item(
     id: &'static str,
+    winget: &'static str,
     nome: &'static str,
     descricao: &'static str,
     etiqueta: &'static str,
     logo: Option<Logo>,
 ) -> Item {
-    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo }
+    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo, winget: Some(winget) }
 }
 
 pub struct Grupo {
@@ -82,7 +85,7 @@ const fn item(
     descricao: &'static str,
     etiqueta: &'static str,
 ) -> Item {
-    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo: None }
+    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo: None, winget: None }
 }
 
 const fn ajuste(id: &'static str, nome: &'static str, descricao: &'static str, tom: Tom) -> Item {
@@ -90,23 +93,24 @@ const fn ajuste(id: &'static str, nome: &'static str, descricao: &'static str, t
         Tom::Moderado => "Moderado",
         _ => "Seguro",
     };
-    Item { id, nome, descricao, etiqueta, tom, logo: None }
+    Item { id, nome, descricao, etiqueta, tom, logo: None, winget: None }
 }
 
 pub const PROGRAMAS: &[Grupo] = &[
     Grupo {
         titulo: "Navegadores",
         itens: &[
-            programa_item("google-chrome", "Google Chrome", "Navegador do Google.", "Navegador", logo!("chrome.svg")),
-            programa_item("mozilla-firefox", "Mozilla Firefox", "Navegador da Mozilla, em português.", "Navegador", logo!("firefox.png")),
-            programa_item("brave", "Brave", "Navegador que bloqueia anúncios.", "Navegador", logo!("brave.png")),
-            programa_item("opera-gx", "Opera GX", "Navegador feito para quem joga.", "Navegador", logo!("operagx.png")),
+            programa_item("google-chrome", "Google.Chrome", "Google Chrome", "Navegador do Google.", "Navegador", logo!("chrome.svg")),
+            programa_item("mozilla-firefox", "Mozilla.Firefox.pt-BR", "Mozilla Firefox", "Navegador da Mozilla, em português.", "Navegador", logo!("firefox.png")),
+            programa_item("brave", "Brave.Brave", "Brave", "Navegador que bloqueia anúncios.", "Navegador", logo!("brave.png")),
+            programa_item("opera-gx", "Opera.OperaGX", "Opera GX", "Navegador feito para quem joga.", "Navegador", logo!("operagx.png")),
         ],
     },
     Grupo {
         titulo: "Compactador",
         itens: &[programa_item(
             "winrar",
+            "RARLab.WinRAR",
             "WinRAR",
             "Abre e cria .rar e .zip. Pago, com período de teste.",
             "Compactador",
@@ -115,7 +119,7 @@ pub const PROGRAMAS: &[Grupo] = &[
     },
     Grupo {
         titulo: "Comunicação",
-        itens: &[programa_item("discord", "Discord", "Chat de voz e texto.", "Chat", logo!("discord.svg"))],
+        itens: &[programa_item("discord", "Discord.Discord", "Discord", "Chat de voz e texto.", "Chat", logo!("discord.svg"))],
     },
 ];
 

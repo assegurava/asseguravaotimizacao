@@ -13,15 +13,35 @@ const ALTURA_TOPO: f32 = 34.0;
 const TAMANHO_LOGO: f32 = 52.0;
 const ESPACO: f32 = 12.0;
 
+/// Situação mostrada no lugar da etiqueta, como "INSTALADO" ou "NA FILA".
+pub struct Situacao {
+    pub texto: &'static str,
+    pub cor: Color32,
+    /// Se o cartão não pode ser marcado nesta situação.
+    pub travado: bool,
+    pub dica: Option<String>,
+}
+
 /// Mostra todos os grupos. `marcados` guarda os IDs dos itens marcados.
 pub fn grupos(ui: &mut egui::Ui, grupos: &[Grupo], marcados: &mut BTreeSet<&'static str>) {
+    grupos_com_situacao(ui, grupos, marcados, |_| None);
+}
+
+/// Como [`grupos`], mas cada item pode ter uma situação própria.
+pub fn grupos_com_situacao(
+    ui: &mut egui::Ui,
+    grupos: &[Grupo],
+    marcados: &mut BTreeSet<&'static str>,
+    situacao: impl Fn(&Item) -> Option<Situacao>,
+) {
     for (n, grupo) in grupos.iter().enumerate() {
         if n > 0 {
             ui.add_space(14.0);
         }
         faixa_grupo(ui, grupo.titulo);
         ui.add_space(8.0);
-        if let Some(n) = grade(ui, grupo.itens, |item| marcados.contains(item.id)) {
+        let ver = |item: &Item| (marcados.contains(item.id), situacao(item));
+        if let Some(n) = grade(ui, grupo.itens, ver) {
             let id = grupo.itens[n].id;
             if !marcados.remove(id) {
                 marcados.insert(id);
@@ -34,7 +54,7 @@ pub fn grupos(ui: &mut egui::Ui, grupos: &[Grupo], marcados: &mut BTreeSet<&'sta
 /// Cartões que funcionam como atalhos, sem marcação.
 /// Devolve a posição do cartão clicado.
 pub fn atalhos(ui: &mut egui::Ui, itens: &[Item]) -> Option<usize> {
-    grade(ui, itens, |_| false)
+    grade(ui, itens, |_| (false, None))
 }
 
 /// Faixa azul com as pontas cortadas e uma linha seguindo até a borda.
@@ -68,7 +88,11 @@ pub fn faixa_grupo(ui: &mut egui::Ui, titulo: &str) {
 }
 
 /// Desenha os cartões em linhas. Devolve a posição do cartão clicado.
-fn grade(ui: &mut egui::Ui, itens: &[Item], marcado: impl Fn(&Item) -> bool) -> Option<usize> {
+fn grade(
+    ui: &mut egui::Ui,
+    itens: &[Item],
+    ver: impl Fn(&Item) -> (bool, Option<Situacao>),
+) -> Option<usize> {
     let largura = ui.available_width();
     let colunas = (((largura + ESPACO) / (LARGURA_MINIMA + ESPACO)).floor() as usize).max(1);
     let largura_cartao = (largura - ESPACO * (colunas - 1) as f32) / colunas as f32;
@@ -81,7 +105,8 @@ fn grade(ui: &mut egui::Ui, itens: &[Item], marcado: impl Fn(&Item) -> bool) -> 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = ESPACO;
             for (k, item) in linha.iter().enumerate() {
-                if cartao(ui, item, marcado(item), largura_cartao) {
+                let (marcado, situacao) = ver(item);
+                if cartao(ui, item, marcado, situacao, largura_cartao) {
                     clicado = Some(n * colunas + k);
                 }
             }
@@ -91,9 +116,19 @@ fn grade(ui: &mut egui::Ui, itens: &[Item], marcado: impl Fn(&Item) -> bool) -> 
 }
 
 /// Desenha um cartão. Devolve `true` se ele foi clicado.
-fn cartao(ui: &mut egui::Ui, item: &Item, marcado: bool, largura: f32) -> bool {
-    let (area, resposta) =
-        ui.allocate_exact_size(vec2(largura, ALTURA_CARTAO), egui::Sense::click());
+fn cartao(
+    ui: &mut egui::Ui,
+    item: &Item,
+    marcado: bool,
+    situacao: Option<Situacao>,
+    largura: f32,
+) -> bool {
+    let travado = situacao.as_ref().is_some_and(|s| s.travado);
+    let sentido = if travado { egui::Sense::hover() } else { egui::Sense::click() };
+    let (area, mut resposta) = ui.allocate_exact_size(vec2(largura, ALTURA_CARTAO), sentido);
+    if let Some(dica) = situacao.as_ref().and_then(|s| s.dica.clone()) {
+        resposta = resposta.on_hover_text(dica);
+    }
     resposta.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::CheckBox, true, marcado, item.nome)
     });
@@ -116,7 +151,7 @@ fn cartao(ui: &mut egui::Ui, item: &Item, marcado: bool, largura: f32) -> bool {
     ));
 
     // Faixa do topo com o nome.
-    let cor_topo = if resposta.hovered() { tema::AZUL_CLARO } else { tema::AZUL };
+    let cor_topo = if resposta.hovered() && !travado { tema::AZUL_CLARO } else { tema::AZUL };
     pintor.rect_filled(topo, 0.0, cor_topo);
     pintor.hline(topo.x_range(), topo.bottom(), Stroke::new(2.0, tema::CONTORNO));
     let reserva_check = if marcado { 28.0 } else { 0.0 };
@@ -157,7 +192,17 @@ fn cartao(ui: &mut egui::Ui, item: &Item, marcado: bool, largura: f32) -> bool {
     );
     pintor.galley(corpo.left_top() + vec2(12.0, 10.0), descricao, tema::TEXTO_FRACO);
 
-    etiqueta(pintor, corpo, item);
+    match &situacao {
+        Some(s) => etiqueta(pintor, corpo, s.texto, s.cor),
+        None => {
+            let cor = match item.tom {
+                Tom::Neutro => tema::TEXTO_FRACO,
+                Tom::Seguro => tema::VERDE,
+                Tom::Moderado => tema::AMARELO,
+            };
+            etiqueta(pintor, corpo, item.etiqueta, cor);
+        }
+    }
 
     // Contorno: grosso e azul quando marcado.
     let contorno = if marcado {
@@ -175,14 +220,9 @@ fn cartao(ui: &mut egui::Ui, item: &Item, marcado: bool, largura: f32) -> bool {
 }
 
 /// Etiqueta arredondada no canto inferior esquerdo, como o "x100" do modelo.
-fn etiqueta(pintor: &egui::Painter, corpo: Rect, item: &Item) {
-    let cor = match item.tom {
-        Tom::Neutro => tema::TEXTO_FRACO,
-        Tom::Seguro => tema::VERDE,
-        Tom::Moderado => tema::AMARELO,
-    };
+fn etiqueta(pintor: &egui::Painter, corpo: Rect, texto: &str, cor: Color32) {
     let texto = pintor.layout_no_wrap(
-        item.etiqueta.to_uppercase(),
+        texto.to_uppercase(),
         egui::FontId::new(11.0, tema::fonte_titulo()),
         cor,
     );

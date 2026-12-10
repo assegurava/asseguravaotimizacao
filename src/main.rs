@@ -5,6 +5,7 @@ mod botoes;
 mod cartoes;
 mod dados;
 mod inicio;
+mod instalador;
 mod janela;
 mod lateral;
 mod moldura;
@@ -63,7 +64,7 @@ fn abrir(transparente: bool) -> eframe::Result {
             janela::tirar_borda_do_windows(cc);
             egui_extras::install_image_loaders(&cc.egui_ctx);
             tema::aplicar(&cc.egui_ctx);
-            Ok(Box::new(telas::App::novo(transparente)))
+            Ok(Box::new(telas::App::novo(transparente, &cc.egui_ctx)))
         }),
     )
 }

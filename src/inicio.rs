@@ -37,6 +37,7 @@ pub fn mostrar(ui: &mut egui::Ui, programas: &mut BTreeSet<&'static str>) -> Opt
             etiqueta: "Abrir",
             tom: Tom::Neutro,
             logo: None,
+            winget: None,
         })
         .collect();
     if let Some(n) = cartoes::atalhos(ui, &itens) {
