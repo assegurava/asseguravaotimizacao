@@ -60,9 +60,11 @@ pub fn faixa(ui: &mut egui::Ui) {
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), ALTURA), Sense::hover());
     let pintor = ui.painter().clone();
     pintor.rect_filled(area, 8.0, tema::PAINEL);
-    // Tira colorida na esquerda, como as abas.
-    let tira = Rect::from_min_size(area.min, vec2(8.0, ALTURA));
-    pintor.rect_filled(tira, egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, tema::destaque());
+    // Tira colorida na esquerda, como as abas. Fica um pouco para dentro,
+    // para o contorno escuro cobrir a beirada e o azul não vazar nos cantos.
+    let dentro = area.shrink(1.5);
+    let tira = Rect::from_min_size(dentro.min, vec2(8.0, dentro.height()));
+    pintor.rect_filled(tira, egui::CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 }, tema::destaque());
     pintor.rect_stroke(area, 8.0, Stroke::new(3.0, tema::CONTORNO), egui::StrokeKind::Inside);
 
     let esquerda = area.left() + 22.0;
