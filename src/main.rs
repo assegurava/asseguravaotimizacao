@@ -9,6 +9,7 @@ mod instalador;
 mod janela;
 mod lateral;
 mod moldura;
+mod seletor_cor;
 mod telas;
 mod tema;
 

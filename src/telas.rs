@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use eframe::egui;
 
 use crate::instalador::{Estado, Instalador, Winget};
-use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, tema};
+use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, seletor_cor, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
 pub enum Secao {
@@ -77,6 +77,9 @@ pub struct App {
     confirmar_instalacao: bool,
     /// Se a janela estava em foco no quadro anterior.
     tinha_foco: bool,
+    /// Cor de destaque em edição. Guardada em HSV para não perder o tom
+    /// quando a intensidade chega a zero.
+    cor_tema: egui::ecolor::HsvaGamma,
 }
 
 impl eframe::App for App {
@@ -104,6 +107,7 @@ impl App {
             instalador: Instalador::novo(ctx),
             confirmar_instalacao: false,
             tinha_foco: true,
+            cor_tema: tema::destaque().into(),
         }
     }
 
@@ -208,8 +212,15 @@ impl App {
                         ui.vertical_centered(|ui| ui.weak("A lista aparecerá aqui."));
                     }
                     Secao::Configuracoes => {
-                        ui.add_space(20.0);
-                        ui.vertical_centered(|ui| ui.weak("Nenhuma opção por enquanto."));
+                        cartoes::faixa_grupo(ui, "Cor do tema");
+                        ui.add_space(10.0);
+                        let mudanca = seletor_cor::mostrar(ui, &mut self.cor_tema);
+                        if mudanca.aplicar {
+                            tema::definir_destaque(ui.ctx(), seletor_cor::cor_final(&self.cor_tema));
+                        }
+                        if mudanca.salvar {
+                            tema::salvar_destaque();
+                        }
                         ui.add_space(24.0);
                         cartoes::faixa_grupo(ui, "Sobre");
                         ui.add_space(8.0);
@@ -314,7 +325,7 @@ impl App {
                 ui.label(
                     egui::RichText::new("ANTES DE INSTALAR")
                         .font(egui::FontId::new(22.0, tema::fonte_titulo()))
-                        .color(tema::AZUL_CLARO),
+                        .color(tema::destaque_claro()),
                 );
                 ui.add_space(8.0);
                 ui.label("Estes programas serão baixados do site oficial e instalados:");
@@ -377,7 +388,7 @@ fn situacao_programa(instalador: &Instalador, id: &str) -> Option<cartoes::Situa
             Some("Este programa já está instalado.".into()),
         )),
         Estado::NaFila => Some(situacao("Na fila", tema::TEXTO_FRACO, true, None)),
-        Estado::Instalando => Some(situacao("Instalando...", tema::AZUL_CLARO, true, None)),
+        Estado::Instalando => Some(situacao("Instalando...", tema::destaque_claro(), true, None)),
         Estado::Falhou(codigo) => Some(situacao(
             "Falhou",
             tema::VERMELHO,

@@ -55,7 +55,7 @@ pub fn fundo(pintor: &Painter, areas: &Areas) {
             pos2(p.right() + 12.0, p.bottom() + 18.0),
             pos2(p.right() - 260.0, p.bottom() + 10.0),
         ],
-        tema::AZUL,
+        tema::destaque(),
         contorno,
     ));
 }
@@ -88,7 +88,7 @@ pub fn aba_titulo(pintor: &Painter, p: Rect, titulo: &str) {
             pos2(aba.right() - INCLINACAO, aba.bottom()),
             aba.left_bottom(),
         ],
-        tema::AZUL,
+        tema::destaque(),
         Stroke::new(3.0, tema::CONTORNO),
     ));
     let posicao = pos2(aba.left() + 16.0, aba.center().y - texto.size().y / 2.0);
@@ -134,8 +134,8 @@ pub fn painel_lateral(pintor: &Painter, l: Rect) -> Rect {
     pintor.rect_filled(l, RAIO, tema::FUNDO_LATERAL);
     let tampa_cima = Rect::from_min_max(l.min, pos2(l.right(), l.top() + TAMPA));
     let tampa_baixo = Rect::from_min_max(pos2(l.left(), l.bottom() - TAMPA), l.max);
-    pintor.rect_filled(tampa_cima, CornerRadius { nw: RAIO, ne: RAIO, sw: 0, se: 0 }, tema::AZUL);
-    pintor.rect_filled(tampa_baixo, CornerRadius { nw: 0, ne: 0, sw: RAIO, se: RAIO }, tema::AZUL);
+    pintor.rect_filled(tampa_cima, CornerRadius { nw: RAIO, ne: RAIO, sw: 0, se: 0 }, tema::destaque());
+    pintor.rect_filled(tampa_baixo, CornerRadius { nw: 0, ne: 0, sw: RAIO, se: RAIO }, tema::destaque());
     let traco = Stroke::new(2.0, tema::CONTORNO);
     pintor.hline(l.x_range(), tampa_cima.bottom(), traco);
     pintor.hline(l.x_range(), tampa_baixo.top(), traco);

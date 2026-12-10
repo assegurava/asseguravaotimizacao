@@ -4,9 +4,16 @@ use eframe::egui::{self, Color32, FontId, Response, Sense, Stroke, vec2};
 
 use crate::tema;
 
-/// Botão principal: azul-claro com texto escuro.
+/// Botão principal: versão clara da cor de destaque, com texto escuro.
+/// Se a cor escolhida for escura demais, o texto fica branco com sombra.
 pub fn principal(ui: &mut egui::Ui, texto: &str, ativo: bool) -> Response {
-    pilula(ui, texto, 18.0, tema::AZUL_CLARO, Color32::from_rgb(0x7A, 0xD4, 0xFF), tema::CONTORNO, ativo, false)
+    let fundo = tema::destaque_claro();
+    let mouse = tema::clarear(fundo, 0.25);
+    if tema::luminosidade(fundo) < 0.45 {
+        pilula(ui, texto, 18.0, fundo, mouse, tema::TEXTO, ativo, true)
+    } else {
+        pilula(ui, texto, 18.0, fundo, mouse, tema::CONTORNO, ativo, false)
+    }
 }
 
 /// Botão secundário: cinza com texto claro.
@@ -24,7 +31,7 @@ pub fn contador(ui: &mut egui::Ui, texto: &str) {
     let tamanho = galeria.size() + vec2(24.0, 12.0);
     let (area, _) = ui.allocate_exact_size(tamanho, Sense::hover());
     let pintor = ui.painter();
-    pintor.rect(area, tamanho.y / 2.0, tema::FUNDO, Stroke::new(1.5, tema::AZUL), egui::StrokeKind::Inside);
+    pintor.rect(area, tamanho.y / 2.0, tema::FUNDO, Stroke::new(1.5, tema::destaque()), egui::StrokeKind::Inside);
     pintor.galley(area.center() - galeria.size() / 2.0, galeria, tema::TEXTO);
 }
 

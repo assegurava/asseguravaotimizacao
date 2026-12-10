@@ -67,7 +67,7 @@ fn destaque(ui: &mut egui::Ui) -> bool {
             pos2(dentro.right(), dentro.bottom() - 52.0),
             pos2(dentro.right(), dentro.bottom()),
         ],
-        tema::AZUL,
+        tema::destaque(),
         Stroke::new(2.0, tema::CONTORNO),
     ));
     pintor.rect_stroke(area, 8.0, Stroke::new(3.0, tema::CONTORNO), egui::StrokeKind::Inside);
@@ -76,11 +76,11 @@ fn destaque(ui: &mut egui::Ui) -> bool {
     let titulo = pintor.layout_no_wrap(
         "PACOTE ESSENCIAL".to_owned(),
         FontId::new(24.0, tema::fonte_titulo()),
-        tema::AZUL_CLARO,
+        tema::destaque_claro(),
     );
     let posicao = dentro.left_top() + vec2(14.0, 10.0);
     pintor.galley_with_override_text_color(posicao + vec2(2.0, 2.0), titulo.clone(), tema::CONTORNO);
-    pintor.galley(posicao, titulo, tema::AZUL_CLARO);
+    pintor.galley(posicao, titulo, tema::destaque_claro());
     pintor.text(
         dentro.left_top() + vec2(16.0, 44.0),
         egui::Align2::LEFT_TOP,
@@ -96,13 +96,13 @@ fn destaque(ui: &mut egui::Ui) -> bool {
         let Some(programa) = dados::programa(id) else { continue };
         let centro_x = dentro.left() + 14.0 + COLUNA_SLOT / 2.0 + n as f32 * COLUNA_SLOT;
         let quadro = Rect::from_center_size(pos2(centro_x, dentro.top() + 70.0 + SLOT / 2.0), vec2(SLOT, SLOT));
-        pintor.rect(quadro, 4.0, tema::FUNDO_LATERAL, Stroke::new(2.0, tema::AZUL), egui::StrokeKind::Inside);
+        pintor.rect(quadro, 4.0, tema::FUNDO_LATERAL, Stroke::new(2.0, tema::destaque()), egui::StrokeKind::Inside);
         if let Some(logo) = programa.logo {
             let caixa = quadro.shrink(9.0);
             logo.desenhar(ui, caixa);
         } else {
             let inicial: String = programa.nome.chars().take(1).collect();
-            pintor.text(quadro.center(), egui::Align2::CENTER_CENTER, inicial, FontId::new(28.0, tema::fonte_titulo()), tema::AZUL_CLARO);
+            pintor.text(quadro.center(), egui::Align2::CENTER_CENTER, inicial, FontId::new(28.0, tema::fonte_titulo()), tema::destaque_claro());
         }
 
         let nome = pintor.layout_no_wrap(
@@ -146,7 +146,7 @@ fn fita(pintor: &egui::Painter, direita_topo: egui::Pos2, texto: &str) {
             pos2(d - 10.0, b),
             pos2(d - largura - 10.0, b),
         ],
-        tema::AZUL,
+        tema::destaque(),
         Stroke::new(2.0, tema::CONTORNO),
     ));
     let posicao = pos2(d - largura + 10.0, t + 13.0 - galeria.size().y / 2.0);

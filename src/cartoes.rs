@@ -81,7 +81,7 @@ pub fn faixa_grupo(ui: &mut egui::Ui, titulo: &str) {
             pos2(l + largura - CORTE, b),
             pos2(l + CORTE, b),
         ],
-        tema::AZUL,
+        tema::destaque(),
         Stroke::new(2.0, tema::CONTORNO),
     ));
     texto_com_sombra(&pintor, pos2(l + CORTE + 12.0, m - texto.size().y / 2.0), texto);
@@ -151,7 +151,7 @@ fn cartao(
     ));
 
     // Faixa do topo com o nome.
-    let cor_topo = if resposta.hovered() && !travado { tema::AZUL_CLARO } else { tema::AZUL };
+    let cor_topo = if resposta.hovered() && !travado { tema::destaque_claro() } else { tema::destaque() };
     pintor.rect_filled(topo, 0.0, cor_topo);
     pintor.hline(topo.x_range(), topo.bottom(), Stroke::new(2.0, tema::CONTORNO));
     let reserva_check = if marcado { 28.0 } else { 0.0 };
@@ -206,7 +206,7 @@ fn cartao(
 
     // Contorno: grosso e azul quando marcado.
     let contorno = if marcado {
-        Stroke::new(3.0, tema::AZUL_CLARO)
+        Stroke::new(3.0, tema::destaque_claro())
     } else {
         Stroke::new(2.0, tema::CONTORNO)
     };
@@ -263,8 +263,25 @@ fn texto_cortado(
     pintor.layout_job(job)
 }
 
-/// Texto com uma sombra escura deslocada, como nos jogos.
+/// Texto branco sobre a cor de destaque: com sombra escura deslocada, como
+/// nos jogos, ou com contorno escuro em volta quando a cor é clara.
 pub fn texto_com_sombra(pintor: &egui::Painter, posicao: Pos2, texto: std::sync::Arc<egui::Galley>) {
-    pintor.galley_with_override_text_color(posicao + vec2(1.5, 1.5), texto.clone(), tema::CONTORNO);
+    if tema::destaque_e_clara() {
+        texto_com_contorno(pintor, posicao, texto);
+    } else {
+        pintor.galley_with_override_text_color(posicao + vec2(1.5, 1.5), texto.clone(), tema::CONTORNO);
+        pintor.galley(posicao, texto, tema::TEXTO);
+    }
+}
+
+/// Texto branco com contorno escuro em volta de cada letra.
+pub fn texto_com_contorno(pintor: &egui::Painter, posicao: Pos2, texto: std::sync::Arc<egui::Galley>) {
+    const GROSSURA: f32 = 1.6;
+    // O contorno é o texto escuro repetido em 8 direções, mais a sombra.
+    for (x, y) in [(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (-1.0, 0.0), (1.0, 0.0), (-1.0, 1.0), (0.0, 1.0), (1.0, 1.0)] {
+        let desvio = vec2(x, y).normalized() * GROSSURA;
+        pintor.galley_with_override_text_color(posicao + desvio, texto.clone(), tema::CONTORNO);
+    }
+    pintor.galley_with_override_text_color(posicao + vec2(1.5, 2.5), texto.clone(), tema::CONTORNO);
     pintor.galley(posicao, texto, tema::TEXTO);
 }

@@ -151,7 +151,7 @@ fn aba(ui: &mut egui::Ui, atual: Secao, secao: Secao, recolhida: bool) -> bool {
         ]
     };
     let fundo = if selecionada {
-        tema::AZUL
+        tema::destaque()
     } else if resposta.hovered() {
         ABA_MOUSE
     } else {
@@ -178,14 +178,22 @@ fn aba(ui: &mut egui::Ui, atual: Secao, secao: Secao, recolhida: bool) -> bool {
     if recolhida {
         resposta.clone().on_hover_text(secao.titulo());
     } else {
-        let cor_texto = if selecionada { tema::TEXTO } else { tema::TEXTO_FRACO };
-        ui.painter().text(
-            pos2(area_icone.right() + 10.0, meio),
-            egui::Align2::LEFT_CENTER,
-            secao.titulo().to_uppercase(),
-            egui::FontId::new(TAMANHO_TEXTO, tema::fonte_titulo()),
-            cor_texto,
-        );
+        let fonte = egui::FontId::new(TAMANHO_TEXTO, tema::fonte_titulo());
+        let posicao = pos2(area_icone.right() + 10.0, meio);
+        if selecionada {
+            // Sobre a cor de destaque: sombra, ou contorno se a cor for clara.
+            let texto = ui.painter().layout_no_wrap(secao.titulo().to_uppercase(), fonte, tema::TEXTO);
+            let canto = pos2(posicao.x, posicao.y - texto.size().y / 2.0);
+            crate::cartoes::texto_com_sombra(ui.painter(), canto, texto);
+        } else {
+            ui.painter().text(
+                posicao,
+                egui::Align2::LEFT_CENTER,
+                secao.titulo().to_uppercase(),
+                fonte,
+                tema::TEXTO_FRACO,
+            );
+        }
     }
 
     resposta.clicked()
