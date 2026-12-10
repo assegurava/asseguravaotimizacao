@@ -1,0 +1,4 @@
+# Arquivos gerados pela compilacao
+/target/
+*.exe
+*.pdb

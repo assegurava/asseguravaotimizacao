@@ -1,0 +1,7 @@
+[build]
+# Fora do OneDrive, para nao sincronizar os arquivos de compilacao
+target-dir = "C:/Users/velve/AppData/Local/pos-instalacao-target"
+
+# Embute o runtime do C++ no .exe, para rodar em um Windows recem-instalado
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
