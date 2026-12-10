@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use eframe::egui;
 
-use crate::{dados, lateral};
+use crate::{dados, lateral, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
 pub enum Secao {
@@ -31,7 +31,7 @@ impl Secao {
         match self {
             Secao::Inicio => egui::include_image!("../assets/icones/home.svg"),
             Secao::Programas => egui::include_image!("../assets/icones/apps.svg"),
-            Secao::Ajustes => egui::include_image!("../assets/icones/wrench.svg"),
+            Secao::Ajustes => egui::include_image!("../assets/icones/options.svg"),
             Secao::Limpeza => egui::include_image!("../assets/icones/paint_brush.svg"),
             Secao::Inicializacao => egui::include_image!("../assets/icones/gauge.svg"),
             Secao::Configuracoes => egui::include_image!("../assets/icones/settings.svg"),
@@ -45,7 +45,7 @@ impl Secao {
             Secao::Ajustes => "Ajustes",
             Secao::Limpeza => "Limpeza",
             Secao::Inicializacao => "Inicialização",
-            Secao::Configuracoes => "Config.",
+            Secao::Configuracoes => "Configurações",
         }
     }
 
@@ -64,6 +64,8 @@ impl Secao {
 #[derive(Default)]
 pub struct App {
     secao: Secao,
+    /// Telas visitadas antes da atual, para a seta de voltar.
+    historico: Vec<Secao>,
     menu_recolhido: bool,
     programas: BTreeSet<&'static str>,
     ajustes: BTreeSet<&'static str>,
@@ -73,7 +75,12 @@ pub struct App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // A ordem importa: os paineis das bordas vem antes do central.
-        lateral::mostrar(ui, &mut self.secao, &mut self.menu_recolhido);
+        let pode_voltar = !self.historico.is_empty();
+        match lateral::mostrar(ui, self.secao, &mut self.menu_recolhido, pode_voltar) {
+            Some(lateral::Acao::Ir(secao)) => self.ir_para(secao),
+            Some(lateral::Acao::Voltar) => self.voltar(),
+            None => {}
+        }
 
         if let Some((botao, selecionados)) = self.acao() {
             egui::Panel::bottom("acoes").show(ui, |ui| barra_de_acao(ui, botao, selecionados));
@@ -81,7 +88,7 @@ impl eframe::App for App {
 
         egui::CentralPanel::default().show(ui, |ui| {
             ui.add_space(6.0);
-            ui.heading(self.secao.titulo());
+            ui.heading(self.secao.titulo().to_uppercase());
             ui.weak(self.secao.descricao());
             ui.separator();
 
@@ -100,8 +107,8 @@ impl eframe::App for App {
                         ui.vertical_centered(|ui| ui.weak("A lista aparecerá aqui."));
                     }
                     Secao::Configuracoes => {
-                        ui.strong("Tema");
-                        egui::widgets::global_theme_preference_buttons(ui);
+                        ui.add_space(20.0);
+                        ui.vertical_centered(|ui| ui.weak("Nenhuma opção por enquanto."));
                     }
                 });
         });
@@ -109,9 +116,26 @@ impl eframe::App for App {
 }
 
 impl App {
+    fn ir_para(&mut self, secao: Secao) {
+        if secao != self.secao {
+            self.historico.push(self.secao);
+            // Guarda só as últimas telas, para a lista não crescer sem fim.
+            if self.historico.len() > 20 {
+                self.historico.remove(0);
+            }
+            self.secao = secao;
+        }
+    }
+
+    fn voltar(&mut self) {
+        if let Some(anterior) = self.historico.pop() {
+            self.secao = anterior;
+        }
+    }
+
     fn inicio(&mut self, ui: &mut egui::Ui) {
         for secao in &Secao::PRINCIPAIS[1..] {
-            egui::Frame::group(ui.style()).inner_margin(12.0).show(ui, |ui| {
+            tema::quadro().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
@@ -120,7 +144,7 @@ impl App {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Abrir").clicked() {
-                            self.secao = *secao;
+                            self.ir_para(*secao);
                         }
                     });
                 });
@@ -168,7 +192,7 @@ fn cartao(
     itens: &[&'static str],
     marcados: &mut BTreeSet<&'static str>,
 ) {
-    egui::Frame::group(ui.style()).inner_margin(12.0).show(ui, |ui| {
+    tema::quadro().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.strong(titulo);
         for &item in itens {
