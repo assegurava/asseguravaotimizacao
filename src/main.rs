@@ -3,7 +3,9 @@
 
 mod cartoes;
 mod dados;
+mod janela;
 mod lateral;
+mod moldura;
 mod telas;
 mod tema;
 
@@ -12,8 +14,10 @@ use eframe::egui;
 fn main() -> eframe::Result {
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([960.0, 640.0])
-            .with_min_inner_size([760.0, 480.0]),
+            .with_inner_size([1060.0, 720.0])
+            .with_min_inner_size([900.0, 600.0])
+            // Sem a barra de título do Windows: a moldura do app faz esse papel.
+            .with_decorations(false),
         ..Default::default()
     };
 

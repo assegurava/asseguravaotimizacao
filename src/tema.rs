@@ -9,6 +9,8 @@ const fn cor(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
+/// Fundo da janela, atrás da moldura.
+pub const FUNDO_JANELA: Color32 = cor(0x0C0E13);
 pub const FUNDO: Color32 = cor(0x17181C);
 pub const FUNDO_LATERAL: Color32 = cor(0x111216);
 pub const PAINEL: Color32 = cor(0x24262D);

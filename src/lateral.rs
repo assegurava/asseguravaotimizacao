@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Color32, Pos2, Stroke, pos2, vec2};
 
-use crate::{telas::Secao, tema};
+use crate::{moldura, telas::Secao, tema};
 
 const LARGURA_ABERTA: f32 = 196.0;
 const LARGURA_RECOLHIDA: f32 = 60.0;
@@ -25,62 +25,54 @@ pub enum Acao {
     Voltar,
 }
 
+/// Largura do painel da barra lateral.
+pub fn largura(recolhida: bool) -> f32 {
+    if recolhida {
+        LARGURA_RECOLHIDA
+    } else {
+        LARGURA_ABERTA
+    }
+}
+
+/// Desenha o conteúdo da barra dentro de `ui`, que já tem o tamanho do painel.
 pub fn mostrar(
     ui: &mut egui::Ui,
     atual: Secao,
     recolhida: &mut bool,
     pode_voltar: bool,
 ) -> Option<Acao> {
-    let largura = if *recolhida {
-        LARGURA_RECOLHIDA
-    } else {
-        LARGURA_ABERTA
-    };
     let mut acao = None;
+    ui.spacing_mut().item_spacing = vec2(0.0, 6.0);
 
-    // Sem margem lateral: a ponta da aba selecionada encosta no conteúdo.
-    let moldura = egui::Frame::side_top_panel(ui.style())
-        .fill(tema::FUNDO_LATERAL)
-        .inner_margin(egui::Margin::symmetric(0, 6));
-
-    egui::Panel::left("menu")
-        .resizable(false)
-        .exact_size(largura)
-        .frame(moldura)
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 6.0);
-
-            let topo = |ui: &mut egui::Ui, acao: &mut Option<Acao>, recolhida: &mut bool| {
-                if botao_voltar(ui, pode_voltar).clicked() {
-                    *acao = Some(Acao::Voltar);
-                }
-                if botao_menu(ui).clicked() {
-                    *recolhida = !*recolhida;
-                }
-            };
-            if *recolhida {
-                ui.vertical_centered(|ui| topo(ui, &mut acao, recolhida));
-            } else {
-                ui.horizontal(|ui| {
-                    ui.add_space(RECUO - 4.0);
-                    topo(ui, &mut acao, recolhida);
-                });
-            }
-            ui.add_space(10.0);
-
-            for secao in Secao::PRINCIPAIS {
-                if aba(ui, atual, secao, *recolhida) {
-                    acao = Some(Acao::Ir(secao));
-                }
-            }
-
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                ui.add_space(4.0);
-                if aba(ui, atual, Secao::Configuracoes, *recolhida) {
-                    acao = Some(Acao::Ir(Secao::Configuracoes));
-                }
-            });
+    let topo = |ui: &mut egui::Ui, acao: &mut Option<Acao>, recolhida: &mut bool| {
+        if botao_voltar(ui, pode_voltar).clicked() {
+            *acao = Some(Acao::Voltar);
+        }
+        if botao_menu(ui).clicked() {
+            *recolhida = !*recolhida;
+        }
+    };
+    if *recolhida {
+        ui.vertical_centered(|ui| topo(ui, &mut acao, recolhida));
+    } else {
+        ui.horizontal(|ui| {
+            ui.add_space(RECUO - 4.0);
+            topo(ui, &mut acao, recolhida);
         });
+    }
+    ui.add_space(10.0);
+
+    for secao in Secao::PRINCIPAIS {
+        if aba(ui, atual, secao, *recolhida) {
+            acao = Some(Acao::Ir(secao));
+        }
+    }
+
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        if aba(ui, atual, Secao::Configuracoes, *recolhida) {
+            acao = Some(Acao::Ir(Secao::Configuracoes));
+        }
+    });
 
     acao
 }
@@ -136,11 +128,12 @@ fn aba(ui: &mut egui::Ui, atual: Secao, secao: Secao, recolhida: bool) -> bool {
         egui::WidgetInfo::selected(egui::Role::Button, true, selecionada, secao.titulo())
     });
 
-    // Formato da aba. A selecionada ganha a ponta de seta à direita.
+    // Formato da aba. A selecionada sai para fora do painel, atravessa o vão
+    // e termina numa ponta de seta sobre a borda do painel principal.
     let esquerda = area.left() + RECUO;
     let (cima, baixo, meio) = (area.top(), area.bottom(), area.center().y);
     let pontos: Vec<Pos2> = if selecionada && !recolhida {
-        let direita = area.right() - 1.0;
+        let direita = area.right() + moldura::VAO + 6.0;
         vec![
             pos2(esquerda, cima),
             pos2(direita - PONTA, cima),
@@ -164,8 +157,9 @@ fn aba(ui: &mut egui::Ui, atual: Secao, secao: Secao, recolhida: bool) -> bool {
     } else {
         ABA
     };
-    ui.painter()
-        .add(egui::Shape::convex_polygon(pontos, fundo, Stroke::new(2.0, tema::CONTORNO)));
+    // Pintor sem recorte, para a aba selecionada poder sair do painel.
+    let pintor_livre = ui.painter().clone().with_clip_rect(egui::Rect::EVERYTHING);
+    pintor_livre.add(egui::Shape::convex_polygon(pontos, fundo, Stroke::new(2.0, tema::CONTORNO)));
 
     // Ícone colorido na aba selecionada, um pouco apagado nas outras.
     let centro_icone = if recolhida {

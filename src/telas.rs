@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use eframe::egui;
 
-use crate::{cartoes, dados, lateral, tema};
+use crate::{cartoes, dados, janela, lateral, moldura, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
 pub enum Secao {
@@ -74,22 +74,65 @@ pub struct App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // A ordem importa: os paineis das bordas vem antes do central.
+        let fundo = egui::Frame::new().fill(tema::FUNDO_JANELA);
+        egui::CentralPanel::default().frame(fundo).show(ui, |ui| self.moldura(ui));
+    }
+}
+
+impl App {
+    /// Monta a tela inteira dentro da moldura. A ordem de desenho importa:
+    /// o que vem depois fica por cima.
+    fn moldura(&mut self, ui: &mut egui::Ui) {
+        let tela = ui.max_rect();
+        let areas = moldura::calcular(tela, lateral::largura(self.menu_recolhido));
+        let pintor = ui.painter().clone();
+        let p = areas.principal;
+        janela::area_arrastar(ui, tela);
+
+        moldura::fundo(&pintor, &areas);
+        moldura::painel(&pintor, p);
+        moldura::aba_titulo(&pintor, p, self.secao.titulo());
+        let barra_topo = moldura::barra_topo(&pintor, p, self.secao.descricao());
+
+        let acao = self.acao();
+        let mut fim_conteudo = p.bottom() - 12.0;
+        if let Some((botao, selecionados)) = acao {
+            let area = moldura::area_barra_acao(p);
+            moldura::barra_acao(&pintor, area);
+            fim_conteudo = area.top() - 10.0;
+            let interior = area.shrink2(egui::vec2(14.0, 0.0));
+            let layout = egui::Layout::left_to_right(egui::Align::Center);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(interior).layout(layout), |ui| {
+                barra_de_acao(ui, botao, selecionados)
+            });
+        }
+
+        let conteudo = egui::Rect::from_min_max(
+            egui::pos2(p.left() + 16.0, barra_topo.bottom() + 12.0),
+            egui::pos2(p.right() - 12.0, fim_conteudo),
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(conteudo), |ui| self.conteudo(ui));
+
+        // A barra lateral por último, para a aba selecionada passar por cima do painel.
+        let interior = moldura::painel_lateral(&pintor, areas.lateral);
         let pode_voltar = !self.historico.is_empty();
-        match lateral::mostrar(ui, self.secao, &mut self.menu_recolhido, pode_voltar) {
+        let pedido = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(interior), |ui| {
+                lateral::mostrar(ui, self.secao, &mut self.menu_recolhido, pode_voltar)
+            })
+            .inner;
+        moldura::pinos(&pintor, &areas);
+        janela::botoes(ui, barra_topo);
+        janela::bordas(ui, tela);
+
+        match pedido {
             Some(lateral::Acao::Ir(secao)) => self.ir_para(secao),
             Some(lateral::Acao::Voltar) => self.voltar(),
             None => {}
         }
+    }
 
-        if let Some((botao, selecionados)) = self.acao() {
-            egui::Panel::bottom("acoes").show(ui, |ui| barra_de_acao(ui, botao, selecionados));
-        }
-
-        egui::CentralPanel::default().show(ui, |ui| {
-            cabecalho(ui, self.secao.titulo(), self.secao.descricao());
-            ui.add_space(10.0);
-
+    fn conteudo(&mut self, ui: &mut egui::Ui) {
             egui::ScrollArea::vertical()
                 .id_salt(self.secao.titulo())
                 .auto_shrink(false)
@@ -107,11 +150,8 @@ impl eframe::App for App {
                         ui.vertical_centered(|ui| ui.weak("Nenhuma opção por enquanto."));
                     }
                 });
-        });
     }
-}
 
-impl App {
     fn ir_para(&mut self, secao: Secao) {
         if secao != self.secao {
             self.historico.push(self.secao);
@@ -159,67 +199,10 @@ impl App {
     }
 }
 
-/// Topo da tela: título numa aba azul inclinada e, embaixo, uma faixa
-/// escura com a descrição.
-fn cabecalho(ui: &mut egui::Ui, titulo: &str, descricao: &str) {
-    use egui::{Stroke, pos2, vec2};
-
-    const ALTURA_ABA: f32 = 40.0;
-    const ALTURA_FAIXA: f32 = 34.0;
-    const INCLINACAO: f32 = 16.0;
-    let contorno = Stroke::new(2.0, tema::CONTORNO);
-
-    let pintor = ui.painter().clone();
-    let texto = pintor.layout_no_wrap(
-        titulo.to_uppercase(),
-        egui::FontId::new(26.0, tema::fonte_titulo()),
-        tema::TEXTO,
-    );
-
-    let (area, _) = ui.allocate_exact_size(
-        vec2(ui.available_width(), ALTURA_ABA + ALTURA_FAIXA),
-        egui::Sense::hover(),
-    );
-    let aba = egui::Rect::from_min_size(
-        area.min,
-        vec2(texto.size().x + 32.0 + INCLINACAO, ALTURA_ABA),
-    );
-    let faixa = egui::Rect::from_min_max(pos2(area.left(), aba.bottom()), area.max);
-
-    // A faixa primeiro, para a aba ficar por cima da borda dela.
-    pintor.rect(faixa, 0.0, tema::FUNDO_LATERAL, contorno, egui::StrokeKind::Inside);
-    pintor.add(egui::Shape::convex_polygon(
-        vec![
-            aba.left_top(),
-            aba.right_top(),
-            pos2(aba.right() - INCLINACAO, aba.bottom()),
-            aba.left_bottom(),
-        ],
-        tema::AZUL,
-        contorno,
-    ));
-
-    // Título com uma sombra escura deslocada, como nos jogos.
-    let posicao = pos2(aba.left() + 16.0, aba.center().y - texto.size().y / 2.0);
-    cartoes::texto_com_sombra(&pintor, posicao, texto);
-
-    pintor.text(
-        pos2(faixa.left() + 14.0, faixa.center().y),
-        egui::Align2::LEFT_CENTER,
-        descricao,
-        egui::FontId::proportional(14.0),
-        tema::TEXTO,
-    );
-}
-
 fn barra_de_acao(ui: &mut egui::Ui, botao: &str, selecionados: usize) {
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.label(format!("Selecionados: {selecionados}"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add_enabled(false, egui::Button::new(botao))
-                .on_disabled_hover_text("Esta função ainda será criada.");
-        });
+    ui.label(format!("Selecionados: {selecionados}"));
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.add_enabled(false, egui::Button::new(botao))
+            .on_disabled_hover_text("Esta função ainda será criada.");
     });
-    ui.add_space(8.0);
 }
