@@ -16,7 +16,6 @@ const RECUO: f32 = 8.0;
 /// Comprimento da ponta de seta da aba selecionada.
 const PONTA: f32 = 12.0;
 
-const CONTORNO: Color32 = Color32::from_rgb(0x0B, 0x0C, 0x0F);
 const ABA: Color32 = Color32::from_rgb(0x1E, 0x20, 0x26);
 const ABA_MOUSE: Color32 = Color32::from_rgb(0x2A, 0x2D, 0x35);
 
@@ -166,7 +165,7 @@ fn aba(ui: &mut egui::Ui, atual: Secao, secao: Secao, recolhida: bool) -> bool {
         ABA
     };
     ui.painter()
-        .add(egui::Shape::convex_polygon(pontos, fundo, Stroke::new(2.0, CONTORNO)));
+        .add(egui::Shape::convex_polygon(pontos, fundo, Stroke::new(2.0, tema::CONTORNO)));
 
     // Ícone colorido na aba selecionada, um pouco apagado nas outras.
     let centro_icone = if recolhida {

@@ -87,10 +87,8 @@ impl eframe::App for App {
         }
 
         egui::CentralPanel::default().show(ui, |ui| {
-            ui.add_space(6.0);
-            ui.heading(self.secao.titulo().to_uppercase());
-            ui.weak(self.secao.descricao());
-            ui.separator();
+            cabecalho(ui, self.secao.titulo(), self.secao.descricao());
+            ui.add_space(10.0);
 
             egui::ScrollArea::vertical()
                 .id_salt(self.secao.titulo())
@@ -161,6 +159,60 @@ impl App {
             Secao::Inicio | Secao::Inicializacao | Secao::Configuracoes => None,
         }
     }
+}
+
+/// Topo da tela: título numa aba azul inclinada e, embaixo, uma faixa
+/// escura com a descrição.
+fn cabecalho(ui: &mut egui::Ui, titulo: &str, descricao: &str) {
+    use egui::{Stroke, pos2, vec2};
+
+    const ALTURA_ABA: f32 = 40.0;
+    const ALTURA_FAIXA: f32 = 34.0;
+    const INCLINACAO: f32 = 16.0;
+    let contorno = Stroke::new(2.0, tema::CONTORNO);
+
+    let pintor = ui.painter().clone();
+    let texto = pintor.layout_no_wrap(
+        titulo.to_uppercase(),
+        egui::FontId::new(26.0, tema::fonte_titulo()),
+        tema::TEXTO,
+    );
+
+    let (area, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), ALTURA_ABA + ALTURA_FAIXA),
+        egui::Sense::hover(),
+    );
+    let aba = egui::Rect::from_min_size(
+        area.min,
+        vec2(texto.size().x + 32.0 + INCLINACAO, ALTURA_ABA),
+    );
+    let faixa = egui::Rect::from_min_max(pos2(area.left(), aba.bottom()), area.max);
+
+    // A faixa primeiro, para a aba ficar por cima da borda dela.
+    pintor.rect(faixa, 0.0, tema::FUNDO_LATERAL, contorno, egui::StrokeKind::Inside);
+    pintor.add(egui::Shape::convex_polygon(
+        vec![
+            aba.left_top(),
+            aba.right_top(),
+            pos2(aba.right() - INCLINACAO, aba.bottom()),
+            aba.left_bottom(),
+        ],
+        tema::AZUL,
+        contorno,
+    ));
+
+    // Título com uma sombra escura deslocada, como nos jogos.
+    let posicao = pos2(aba.left() + 16.0, aba.center().y - texto.size().y / 2.0);
+    pintor.galley_with_override_text_color(posicao + vec2(2.0, 2.0), texto.clone(), tema::CONTORNO);
+    pintor.galley(posicao, texto, tema::TEXTO);
+
+    pintor.text(
+        pos2(faixa.left() + 14.0, faixa.center().y),
+        egui::Align2::LEFT_CENTER,
+        descricao,
+        egui::FontId::proportional(14.0),
+        tema::TEXTO,
+    );
 }
 
 fn barra_de_acao(ui: &mut egui::Ui, botao: &str, selecionados: usize) {

@@ -13,6 +13,8 @@ pub const FUNDO: Color32 = cor(0x17181C);
 pub const FUNDO_LATERAL: Color32 = cor(0x111216);
 pub const PAINEL: Color32 = cor(0x24262D);
 pub const BORDA: Color32 = cor(0x3A3D47);
+/// Contorno grosso e escuro das abas e faixas, no estilo de jogo.
+pub const CONTORNO: Color32 = cor(0x0B0C0F);
 /// Cor principal: item selecionado, faixas de título, borda do marcado.
 pub const AZUL: Color32 = cor(0x2F8CFF);
 /// Botão principal (instalar, aplicar).
