@@ -148,7 +148,8 @@ impl TelaAjustes {
         }
     }
 
-    /// Botões das sessões e o ponto de restauração.
+    /// Linha 1: abas das sessões e o ponto de restauração.
+    /// Linha 2: aplicar ou desfazer tudo.
     fn cabecalho(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             for (n, sessao) in SESSOES.iter().enumerate() {
@@ -167,41 +168,44 @@ impl TelaAjustes {
                     self.restauracao.criar(ui.ctx());
                 }
                 ui.add_space(6.0);
-                if botoes::secundario(ui, "Desfazer tudo", true)
-                    .on_hover_text("Volta todos os interruptores desta sessão ao padrão do Windows.")
-                    .clicked()
-                {
-                    self.tudo = Some(false);
-                }
-                ui.add_space(4.0);
-                if botoes::principal(ui, "Aplicar tudo", true)
-                    .on_hover_text("Liga todos os interruptores desta sessão.")
-                    .clicked()
-                {
-                    self.tudo = Some(true);
-                }
-                ui.add_space(6.0);
                 match situacao {
                     Some(Ponto::Criando) => {
                         ui.spinner();
                         ui.weak("Criando...");
                     }
                     Some(Ponto::Criado) => {
-                        ui.colored_label(tema::VERDE, "✓ Ponto criado");
+                        ui.colored_label(tema::VERDE, "✓ Criado");
                     }
                     Some(Ponto::JaRecente) => {
-                        ui.colored_label(tema::VERDE, "✓ Já há um de menos de 24 h");
+                        ui.colored_label(tema::VERDE, "✓ Já existe")
+                            .on_hover_text("O Windows só cria um por dia, e já há um de menos de 24 horas.");
                     }
                     Some(Ponto::Desligado) => {
-                        ui.colored_label(tema::AMARELO, "Proteção do sistema desligada")
+                        ui.colored_label(tema::AMARELO, "Proteção desligada")
                             .on_hover_text("Ligue em Configurações > Sistema > Sobre > Proteção do sistema.");
                     }
                     Some(Ponto::Falhou) => {
-                        ui.colored_label(tema::VERMELHO, "Não deu para criar");
+                        ui.colored_label(tema::VERMELHO, "Não deu certo");
                     }
                     None => {}
                 }
             });
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if botoes::principal(ui, "Aplicar tudo", true)
+                .on_hover_text("Liga todos os interruptores desta sessão.")
+                .clicked()
+            {
+                self.tudo = Some(true);
+            }
+            ui.add_space(4.0);
+            if botoes::secundario(ui, "Desfazer tudo", true)
+                .on_hover_text("Volta todos os interruptores desta sessão ao padrão do Windows.")
+                .clicked()
+            {
+                self.tudo = Some(false);
+            }
         });
     }
 

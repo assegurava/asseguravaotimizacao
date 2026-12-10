@@ -13,8 +13,8 @@ const VERMELHO_X: Color32 = Color32::from_rgb(0xE5, 0x3B, 0x5A);
 pub fn tirar_borda_do_windows(cc: &eframe::CreationContext<'_>) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Graphics::Dwm::{
-        DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
-        DwmSetWindowAttribute,
+        DWMNCRP_DISABLED, DWMSBT_NONE, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY,
+        DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
     };
 
     let Ok(alca) = cc.window_handle() else { return };
@@ -23,8 +23,24 @@ pub fn tirar_borda_do_windows(cc: &eframe::CreationContext<'_>) {
 
     let sem_cor: u32 = DWMWA_COLOR_NONE;
     let sem_arredondar = DWMWCP_DONOTROUND;
+    // Sem fundo de sistema (Mica/acrílico), que clareava a área transparente,
+    // e sem a parte de fora da janela, que desenhava a linha fina no topo.
+    let sem_fundo = DWMSBT_NONE;
+    let sem_moldura = DWMNCRP_DISABLED;
     // Se o Windows recusar (versões antigas), o resultado é ignorado de propósito.
     unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE as u32,
+            (&sem_fundo as *const i32).cast(),
+            size_of::<i32>() as u32,
+        );
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY as u32,
+            (&sem_moldura as *const i32).cast(),
+            size_of::<i32>() as u32,
+        );
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_BORDER_COLOR as u32,
@@ -37,6 +53,48 @@ pub fn tirar_borda_do_windows(cc: &eframe::CreationContext<'_>) {
             (&sem_arredondar as *const i32).cast(),
             size_of::<i32>() as u32,
         );
+        tirar_linha_do_topo(hwnd);
+    }
+}
+
+/// Sem bordas, o winit deixa 1 pixel no topo fora da área do app, para o
+/// Windows desenhar uma sombra ali; na prática aparece uma linha fina. Aqui a
+/// janela passa a responder esse cálculo sozinha, sem esse pixel.
+unsafe fn tirar_linha_do_topo(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WM_NCCALCSIZE,
+    };
+
+    unsafe extern "system" fn tratar(
+        hwnd: HWND,
+        mensagem: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _dados: usize,
+    ) -> LRESULT {
+        // Com wparam diferente de 0, devolver 0 deixa a janela inteira para o app.
+        if mensagem == WM_NCCALCSIZE && wparam != 0 {
+            return 0;
+        }
+        unsafe { DefSubclassProc(hwnd, mensagem, wparam, lparam) }
+    }
+
+    unsafe {
+        if SetWindowSubclass(hwnd, Some(tratar), 1, 0) != 0 {
+            // Pede ao Windows para refazer o cálculo agora.
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
     }
 }
 
