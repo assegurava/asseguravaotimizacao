@@ -2,6 +2,16 @@
 # Fora do OneDrive, para nao sincronizar os arquivos de compilacao
 target-dir = "C:/Users/velve/AppData/Local/pos-instalacao-target"
 
-# Embute o runtime do C++ no .exe, para rodar em um Windows recem-instalado
+# Embute o runtime do C++ no .exe, para rodar em um Windows recem-instalado.
+# As trocas de caminho tiram o nome da pasta do usuario de dentro do .exe
+# (mensagens de erro e caminho do .pdb), para poder compartilhar o arquivo.
+# Quando mais de uma troca serve, vale a ultima.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    '--remap-path-prefix=C:\Users\velve=usuario',
+    '--remap-path-prefix=C:\Users\velve\.cargo\registry\src=crates',
+    '--remap-path-prefix=C:\Users\velve\.rustup=rustup',
+    '--remap-path-prefix=C:\Users\velve\OneDrive\Documentos\pos-instalacao-windows=pos-instalacao',
+    "-C", "link-arg=/PDBALTPATH:%_PDB%",
+]
