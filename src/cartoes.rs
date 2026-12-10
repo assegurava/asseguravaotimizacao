@@ -10,6 +10,7 @@ use crate::tema;
 const LARGURA_MINIMA: f32 = 210.0;
 const ALTURA_CARTAO: f32 = 124.0;
 const ALTURA_TOPO: f32 = 34.0;
+const TAMANHO_LOGO: f32 = 52.0;
 const ESPACO: f32 = 12.0;
 
 /// Mostra todos os grupos. `marcados` guarda os IDs dos itens marcados.
@@ -133,13 +134,25 @@ fn cartao(ui: &mut egui::Ui, item: &Item, marcado: bool, largura: f32) -> bool {
         nome,
     );
 
+    // Logotipo grande à direita do corpo, como a imagem dos itens no modelo.
+    let mut largura_texto = largura - 24.0;
+    if let Some(logo) = item.logo {
+        let caixa = Rect::from_center_size(
+            pos2(corpo.right() - 12.0 - TAMANHO_LOGO / 2.0, corpo.center().y),
+            vec2(TAMANHO_LOGO, TAMANHO_LOGO),
+        );
+        logo.desenhar(ui, caixa);
+        largura_texto -= TAMANHO_LOGO + 10.0;
+    }
+
     // Descrição.
+    let pintor = ui.painter();
     let descricao = texto_cortado(
         pintor,
         item.descricao.to_owned(),
         egui::FontId::proportional(13.0),
         tema::TEXTO_FRACO,
-        largura - 24.0,
+        largura_texto,
         2,
     );
     pintor.galley(corpo.left_top() + vec2(12.0, 10.0), descricao, tema::TEXTO_FRACO);

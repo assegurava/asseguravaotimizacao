@@ -1,0 +1,12 @@
+Logotipos dos programas instaláveis.
+
+Estes arquivos são marcas registradas das respectivas empresas e são usados
+apenas para identificar cada programa na tela. Não estão sob a licença do app.
+
+Origem de cada arquivo (baixados em 10/12/2026):
+- chrome.svg   Google  - www.google.com/chrome
+- firefox.png  Mozilla - repositório oficial do Firefox (browser/branding/official)
+- brave.png    Brave   - repositório oficial brave-core (app/theme/brave)
+- operagx.png  Opera   - www.opera.com/gx (fundo branco removido)
+- winrar.png   win.rar GmbH - www.win-rar.com (fundo branco removido)
+- discord.svg  Discord - discord.com/branding (símbolo azul)

@@ -3,6 +3,8 @@
 //! O `id` é o que o app guarda quando você marca um item. Ele não deve mudar
 //! depois de criado; o `nome` e a `descricao` podem mudar à vontade.
 
+use eframe::egui;
+
 /// Cor da etiqueta do cartão.
 #[derive(Clone, Copy)]
 pub enum Tom {
@@ -17,6 +19,55 @@ pub struct Item {
     pub descricao: &'static str,
     pub etiqueta: &'static str,
     pub tom: Tom,
+    pub logo: Option<Logo>,
+}
+
+/// Imagem embutida no app: o nome usado pelo egui e os bytes do arquivo.
+#[derive(Clone, Copy)]
+pub struct Logo {
+    pub uri: &'static str,
+    pub bytes: &'static [u8],
+}
+
+impl Logo {
+    /// Desenha o logotipo o maior possível dentro de `caixa`, centralizado e
+    /// sem distorcer (logotipos retangulares, como o do Discord, ficam com
+    /// sobra em cima e embaixo).
+    pub fn desenhar(self, ui: &egui::Ui, caixa: egui::Rect) {
+        let imagem = egui::Image::new(egui::ImageSource::Bytes {
+            uri: self.uri.into(),
+            bytes: egui::load::Bytes::Static(self.bytes),
+        });
+        let original = imagem
+            .load_for_size(ui.ctx(), caixa.size())
+            .ok()
+            .and_then(|textura| textura.size())
+            .unwrap_or(caixa.size());
+        let escala = (caixa.width() / original.x).min(caixa.height() / original.y);
+        let area = egui::Rect::from_center_size(caixa.center(), original * escala);
+        imagem.paint_at(ui, area);
+    }
+}
+
+/// Embute um arquivo de `assets/logos`.
+macro_rules! logo {
+    ($arquivo:literal) => {
+        Some(Logo {
+            uri: concat!("bytes://logos/", $arquivo),
+            bytes: include_bytes!(concat!("../assets/logos/", $arquivo)),
+        })
+    };
+}
+
+/// Programa para instalar, com o logotipo original.
+const fn programa_item(
+    id: &'static str,
+    nome: &'static str,
+    descricao: &'static str,
+    etiqueta: &'static str,
+    logo: Option<Logo>,
+) -> Item {
+    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo }
 }
 
 pub struct Grupo {
@@ -31,7 +82,7 @@ const fn item(
     descricao: &'static str,
     etiqueta: &'static str,
 ) -> Item {
-    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro }
+    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo: None }
 }
 
 const fn ajuste(id: &'static str, nome: &'static str, descricao: &'static str, tom: Tom) -> Item {
@@ -39,58 +90,37 @@ const fn ajuste(id: &'static str, nome: &'static str, descricao: &'static str, t
         Tom::Moderado => "Moderado",
         _ => "Seguro",
     };
-    Item { id, nome, descricao, etiqueta, tom }
+    Item { id, nome, descricao, etiqueta, tom, logo: None }
 }
 
 pub const PROGRAMAS: &[Grupo] = &[
     Grupo {
         titulo: "Navegadores",
         itens: &[
-            item("google-chrome", "Google Chrome", "Navegador do Google.", "Navegador"),
-            item("mozilla-firefox", "Mozilla Firefox", "Navegador da Mozilla, focado em privacidade.", "Navegador"),
-            item("brave", "Brave", "Navegador que bloqueia anúncios.", "Navegador"),
+            programa_item("google-chrome", "Google Chrome", "Navegador do Google.", "Navegador", logo!("chrome.svg")),
+            programa_item("mozilla-firefox", "Mozilla Firefox", "Navegador da Mozilla, em português.", "Navegador", logo!("firefox.png")),
+            programa_item("brave", "Brave", "Navegador que bloqueia anúncios.", "Navegador", logo!("brave.png")),
+            programa_item("opera-gx", "Opera GX", "Navegador feito para quem joga.", "Navegador", logo!("operagx.png")),
         ],
     },
     Grupo {
-        titulo: "Utilitários",
-        itens: &[
-            item("7zip", "7-Zip", "Abre e cria arquivos .zip, .rar e .7z.", "Compactador"),
-            item("everything", "Everything", "Encontra qualquer arquivo na hora.", "Busca"),
-            item("powertoys", "PowerToys", "Ferramentas extras da Microsoft.", "Ferramentas"),
-        ],
-    },
-    Grupo {
-        titulo: "Mídia",
-        itens: &[
-            item("vlc", "VLC", "Toca praticamente qualquer vídeo ou áudio.", "Player"),
-            item("spotify", "Spotify", "Música e podcasts.", "Música"),
-        ],
+        titulo: "Compactador",
+        itens: &[programa_item(
+            "winrar",
+            "WinRAR",
+            "Abre e cria .rar e .zip. Pago, com período de teste.",
+            "Compactador",
+            logo!("winrar.png"),
+        )],
     },
     Grupo {
         titulo: "Comunicação",
-        itens: &[
-            item("discord", "Discord", "Chat de voz e texto.", "Chat"),
-            item("whatsapp", "WhatsApp", "WhatsApp para o computador.", "Mensagens"),
-        ],
-    },
-    Grupo {
-        titulo: "Jogos",
-        itens: &[
-            item("steam", "Steam", "Loja e biblioteca de jogos da Valve.", "Loja"),
-            item("epic-games", "Epic Games", "Loja e biblioteca de jogos da Epic.", "Loja"),
-        ],
-    },
-    Grupo {
-        titulo: "Desenvolvimento",
-        itens: &[
-            item("vscode", "VS Code", "Editor de código da Microsoft.", "Editor"),
-            item("git", "Git", "Controle de versões de código.", "Ferramenta"),
-        ],
+        itens: &[programa_item("discord", "Discord", "Chat de voz e texto.", "Chat", logo!("discord.svg"))],
     },
 ];
 
 /// Programas do "Pacote essencial" da tela Início.
-pub const ESSENCIAIS: &[&str] = &["google-chrome", "7zip", "vlc", "everything"];
+pub const ESSENCIAIS: &[&str] = &["google-chrome", "winrar", "discord"];
 
 /// Procura um programa pelo ID.
 pub fn programa(id: &str) -> Option<&'static Item> {

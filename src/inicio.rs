@@ -36,6 +36,7 @@ pub fn mostrar(ui: &mut egui::Ui, programas: &mut BTreeSet<&'static str>) -> Opt
             descricao: secao.descricao(),
             etiqueta: "Abrir",
             tom: Tom::Neutro,
+            logo: None,
         })
         .collect();
     if let Some(n) = cartoes::atalhos(ui, &itens) {
@@ -82,7 +83,7 @@ fn destaque(ui: &mut egui::Ui) -> bool {
     pintor.text(
         dentro.left_top() + vec2(16.0, 44.0),
         egui::Align2::LEFT_TOP,
-        "Os programas que quase todo mundo instala depois de formatar.",
+        "Navegador, compactador e chat: o básico depois de formatar.",
         FontId::proportional(13.0),
         tema::TEXTO_FRACO,
     );
@@ -95,8 +96,13 @@ fn destaque(ui: &mut egui::Ui) -> bool {
         let centro_x = dentro.left() + 14.0 + COLUNA_SLOT / 2.0 + n as f32 * COLUNA_SLOT;
         let quadro = Rect::from_center_size(pos2(centro_x, dentro.top() + 70.0 + SLOT / 2.0), vec2(SLOT, SLOT));
         pintor.rect(quadro, 4.0, tema::FUNDO_LATERAL, Stroke::new(2.0, tema::AZUL), egui::StrokeKind::Inside);
-        let inicial: String = programa.nome.chars().take(1).collect();
-        pintor.text(quadro.center(), egui::Align2::CENTER_CENTER, inicial, FontId::new(28.0, tema::fonte_titulo()), tema::AZUL_CLARO);
+        if let Some(logo) = programa.logo {
+            let caixa = quadro.shrink(9.0);
+            logo.desenhar(ui, caixa);
+        } else {
+            let inicial: String = programa.nome.chars().take(1).collect();
+            pintor.text(quadro.center(), egui::Align2::CENTER_CENTER, inicial, FontId::new(28.0, tema::fonte_titulo()), tema::AZUL_CLARO);
+        }
 
         let nome = pintor.layout_no_wrap(
             programa.nome.to_uppercase(),

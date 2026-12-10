@@ -171,6 +171,18 @@ impl App {
                     Secao::Configuracoes => {
                         ui.add_space(20.0);
                         ui.vertical_centered(|ui| ui.weak("Nenhuma opção por enquanto."));
+                        ui.add_space(24.0);
+                        cartoes::faixa_grupo(ui, "Sobre");
+                        ui.add_space(8.0);
+                        ui.label(
+                            egui::RichText::new(
+                                "Os nomes e logotipos dos programas pertencem às respectivas \
+                                 empresas e aparecem aqui só para identificar cada programa. \
+                                 Este app não tem ligação com essas empresas.",
+                            )
+                            .size(13.0)
+                            .color(tema::TEXTO_FRACO),
+                        );
                     }
                 }
             });

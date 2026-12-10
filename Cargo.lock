@@ -893,6 +893,7 @@ dependencies = [
  "ahash",
  "egui",
  "enum-map",
+ "image",
  "itertools",
  "log",
  "mime_guess2",
@@ -2665,6 +2666,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui_extras",
+ "image",
  "raw-window-handle",
  "windows-sys 0.61.2",
 ]
