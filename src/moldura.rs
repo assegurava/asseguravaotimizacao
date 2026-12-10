@@ -36,7 +36,7 @@ pub fn calcular(tela: Rect, largura_lateral: f32) -> Areas {
 }
 
 /// Retângulo que envolve a moldura visível (barra lateral, painel e aba de título).
-/// Usado para arrastar e redimensionar, já que o resto da janela é transparente.
+/// Usado para arrastar a janela, já que o resto dela é transparente.
 pub fn limites(areas: &Areas) -> Rect {
     Rect::from_min_max(
         pos2(areas.lateral.left(), areas.principal.top() - ESPACO_TITULO),

@@ -142,8 +142,6 @@ impl App {
             .inner;
         moldura::pinos(&pintor, &areas);
         janela::botoes(ui, barra_topo);
-        // As bordas de redimensionar acompanham o contorno da moldura.
-        janela::bordas(ui, limites.expand(4.0));
 
         match pedido {
             Some(lateral::Acao::Ir(secao)) => self.ir_para(secao),

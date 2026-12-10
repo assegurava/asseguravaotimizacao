@@ -36,11 +36,16 @@ fn main() -> eframe::Result {
 fn abrir(transparente: bool) -> eframe::Result {
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1060.0, 720.0])
-            .with_min_inner_size([900.0, 600.0])
+            // Tamanho único, que cabe até num notebook 1920x1080 com escala de
+            // 150% (área útil de cerca de 1280x690). O Windows aumenta tudo
+            // junto conforme a escala do monitor.
+            .with_inner_size([1000.0, 660.0])
+            .with_resizable(false)
+            .with_maximize_button(false)
             // Sem a barra de título do Windows: a moldura do app faz esse papel.
             .with_decorations(false)
             .with_transparent(transparente),
+        centered: true,
         renderer: if transparente {
             eframe::Renderer::Glow
         } else {
