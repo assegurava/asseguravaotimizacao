@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO],
+    secoes: &[SEGURANCA, CONTEUDO, FALA],
 };
 
 // ---------- Segurança ----------
@@ -279,4 +279,22 @@ const CONTEUDO: Secao = Secao {
         cdm!("historico-apps", "Parar de rastrear apps pré-instalados", "Não registra mais se os apps pré-instalados já foram ativados.", "PreInstalledAppsEverEnabled"),
         cdm!("instalacao-silenciosa", "Bloquear instalação silenciosa de apps", "Apps não são mais instalados escondidos, em segundo plano.", "SilentInstalledAppsEnabled"),
     ],
+};
+
+// ---------- Fala ----------
+
+const FALA: Secao = Secao {
+    titulo: "Fala",
+    linhas: &[Linha {
+        id: "fala-online",
+        nome: "Desativar o reconhecimento de fala online",
+        descricao: "A voz não é mais enviada para a nuvem da Microsoft. Ditado e apps de voz usam só o reconhecimento do próprio PC.",
+        aviso: Some("O ditado (Windows + H) pode ficar menos preciso ou indisponível em alguns idiomas."),
+        controle: Controle::Interruptor {
+            pares: &[par(Usuario, r"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy", "HasAccepted", Numero(1), Numero(0))],
+            ausente_ligado: false,
+            aplicar_liga: false,
+            confirmar: None,
+        },
+    }],
 };
