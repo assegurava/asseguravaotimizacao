@@ -35,20 +35,19 @@ pub fn calcular(tela: Rect, largura_lateral: f32) -> Areas {
     Areas { lateral, principal }
 }
 
-/// Formas inclinadas atrás do painel principal.
+/// Retângulo que envolve a moldura visível (barra lateral, painel e aba de título).
+/// Usado para arrastar e redimensionar, já que o resto da janela é transparente.
+pub fn limites(areas: &Areas) -> Rect {
+    Rect::from_min_max(
+        pos2(areas.lateral.left(), areas.principal.top() - ESPACO_TITULO),
+        areas.principal.max,
+    )
+}
+
+/// Forma azul inclinada atrás do painel principal.
 pub fn fundo(pintor: &Painter, areas: &Areas) {
     let p = areas.principal;
     let contorno = Stroke::new(3.0, tema::CONTORNO);
-    pintor.add(egui::Shape::convex_polygon(
-        vec![
-            pos2(p.left() - 12.0, p.top() - 30.0),
-            pos2(p.left() + 300.0, p.top() - 40.0),
-            pos2(p.left() + 200.0, p.bottom() + 16.0),
-            pos2(p.left() - 16.0, p.bottom() + 10.0),
-        ],
-        Color32::from_rgb(0x1A, 0x1C, 0x22),
-        contorno,
-    ));
     pintor.add(egui::Shape::convex_polygon(
         vec![
             pos2(p.left() + 30.0, p.top() - 50.0),

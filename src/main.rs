@@ -11,23 +11,52 @@ mod tema;
 
 use eframe::egui;
 
+/// Argumento usado quando o app reabre a si mesmo sem transparência.
+const SEM_TRANSPARENCIA: &str = "--sem-transparencia";
+
 fn main() -> eframe::Result {
+    if std::env::args().any(|arg| arg == SEM_TRANSPARENCIA) {
+        return abrir(false);
+    }
+
+    // A transparência precisa de OpenGL. Num Windows recém-instalado, sem
+    // driver de vídeo, o OpenGL pode faltar: nesse caso o app reabre a si
+    // mesmo no modo de desenho comum, com fundo escuro em vez de transparente.
+    // (O Windows não deixa a mesma janela ser criada duas vezes no mesmo processo.)
+    match abrir(true) {
+        Ok(()) => Ok(()),
+        Err(erro) => {
+            let reaberto = std::env::current_exe()
+                .and_then(|exe| std::process::Command::new(exe).arg(SEM_TRANSPARENCIA).spawn());
+            if reaberto.is_ok() { Ok(()) } else { Err(erro) }
+        }
+    }
+}
+
+fn abrir(transparente: bool) -> eframe::Result {
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1060.0, 720.0])
             .with_min_inner_size([900.0, 600.0])
             // Sem a barra de título do Windows: a moldura do app faz esse papel.
-            .with_decorations(false),
+            .with_decorations(false)
+            .with_transparent(transparente),
+        renderer: if transparente {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::Wgpu
+        },
         ..Default::default()
     };
 
     eframe::run_native(
         "Pós-Instalação Windows",
         opcoes,
-        Box::new(|cc| {
+        Box::new(move |cc| {
+            janela::tirar_borda_do_windows(cc);
             egui_extras::install_image_loaders(&cc.egui_ctx);
             tema::aplicar(&cc.egui_ctx);
-            Ok(Box::new(telas::App::default()))
+            Ok(Box::new(telas::App::novo(transparente)))
         }),
     )
 }

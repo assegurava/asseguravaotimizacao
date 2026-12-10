@@ -63,6 +63,8 @@ impl Secao {
 
 #[derive(Default)]
 pub struct App {
+    /// Se o fundo em volta da moldura é transparente.
+    transparente: bool,
     secao: Secao,
     /// Telas visitadas antes da atual, para a seta de voltar.
     historico: Vec<Secao>,
@@ -74,12 +76,28 @@ pub struct App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let fundo = egui::Frame::new().fill(tema::FUNDO_JANELA);
+        let fundo = egui::Frame::new().fill(self.cor_fundo());
         egui::CentralPanel::default().frame(fundo).show(ui, |ui| self.moldura(ui));
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.cor_fundo().to_normalized_gamma_f32()
     }
 }
 
 impl App {
+    pub fn novo(transparente: bool) -> Self {
+        Self { transparente, ..Default::default() }
+    }
+
+    fn cor_fundo(&self) -> egui::Color32 {
+        if self.transparente {
+            egui::Color32::TRANSPARENT
+        } else {
+            tema::FUNDO_JANELA
+        }
+    }
+
     /// Monta a tela inteira dentro da moldura. A ordem de desenho importa:
     /// o que vem depois fica por cima.
     fn moldura(&mut self, ui: &mut egui::Ui) {
@@ -87,7 +105,8 @@ impl App {
         let areas = moldura::calcular(tela, lateral::largura(self.menu_recolhido));
         let pintor = ui.painter().clone();
         let p = areas.principal;
-        janela::area_arrastar(ui, tela);
+        let limites = moldura::limites(&areas);
+        janela::area_arrastar(ui, limites);
 
         moldura::fundo(&pintor, &areas);
         moldura::painel(&pintor, p);
@@ -123,7 +142,8 @@ impl App {
             .inner;
         moldura::pinos(&pintor, &areas);
         janela::botoes(ui, barra_topo);
-        janela::bordas(ui, tela);
+        // As bordas de redimensionar acompanham o contorno da moldura.
+        janela::bordas(ui, limites.expand(4.0));
 
         match pedido {
             Some(lateral::Acao::Ir(secao)) => self.ir_para(secao),

@@ -4,5 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-eframe = "0.38.0"
+# glow: modo de desenho OpenGL, necessário para o fundo transparente
+eframe = { version = "0.38.0", features = ["glow"] }
 egui_extras = { version = "0.38", features = ["svg"] }
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }

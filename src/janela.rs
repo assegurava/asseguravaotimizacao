@@ -10,6 +10,39 @@ use crate::tema;
 
 const VERMELHO_X: Color32 = Color32::from_rgb(0xE5, 0x3B, 0x5A);
 
+/// No Windows 11, mesmo sem a barra de título, o sistema desenha uma borda
+/// fina e arredonda os cantos da janela. Isso desliga os dois, para sobrar só
+/// a moldura do app. No Windows 10 essas opções não existem e nada muda.
+pub fn tirar_borda_do_windows(cc: &eframe::CreationContext<'_>) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+        DwmSetWindowAttribute,
+    };
+
+    let Ok(alca) = cc.window_handle() else { return };
+    let RawWindowHandle::Win32(win32) = alca.as_raw() else { return };
+    let hwnd = win32.hwnd.get() as windows_sys::Win32::Foundation::HWND;
+
+    let sem_cor: u32 = DWMWA_COLOR_NONE;
+    let sem_arredondar = DWMWCP_DONOTROUND;
+    // Se o Windows recusar (versões antigas), o resultado é ignorado de propósito.
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&sem_cor as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&sem_arredondar as *const i32).cast(),
+            size_of::<i32>() as u32,
+        );
+    }
+}
+
 fn maximizada(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().maximized.unwrap_or(false))
 }
