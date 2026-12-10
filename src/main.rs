@@ -1,6 +1,7 @@
 // Na versao final (release), nao abre uma janela de terminal junto com o app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ajustes;
 mod botoes;
 mod cartoes;
 mod criador;
@@ -10,7 +11,10 @@ mod instalador;
 mod janela;
 mod lateral;
 mod moldura;
+mod otimizacao;
+mod privacidade;
 mod seletor_cor;
+mod tela_ajustes;
 mod telas;
 mod tema;
 

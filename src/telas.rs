@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use eframe::egui;
 
 use crate::instalador::{Estado, Instalador, Winget};
+use crate::tela_ajustes::TelaAjustes;
 use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, seletor_cor, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -70,11 +71,11 @@ pub struct App {
     historico: Vec<Secao>,
     menu_recolhido: bool,
     programas: BTreeSet<&'static str>,
-    ajustes: BTreeSet<&'static str>,
     limpeza: BTreeSet<&'static str>,
     instalador: Instalador,
     /// Se a janela "Antes de instalar" está aberta.
     confirmar_instalacao: bool,
+    tela_ajustes: TelaAjustes,
     /// Se a janela estava em foco no quadro anterior.
     tinha_foco: bool,
     /// Cor de destaque em edição. Guardada em HSV para não perder o tom
@@ -102,10 +103,10 @@ impl App {
             historico: Vec::new(),
             menu_recolhido: false,
             programas: BTreeSet::new(),
-            ajustes: BTreeSet::new(),
             limpeza: BTreeSet::new(),
             instalador: Instalador::novo(ctx),
             confirmar_instalacao: false,
+            tela_ajustes: TelaAjustes::default(),
             tinha_foco: true,
             cor_tema: tema::destaque().into(),
         }
@@ -115,8 +116,12 @@ impl App {
     /// Configurações do Windows), a tela Programas confere tudo de novo.
     fn conferir_ao_voltar_foco(&mut self, ctx: &egui::Context) {
         let foco = ctx.input(|i| i.viewport().focused.unwrap_or(true));
-        if foco && !self.tinha_foco && self.secao == Secao::Programas {
-            self.instalador.verificar();
+        if foco && !self.tinha_foco {
+            match self.secao {
+                Secao::Programas => self.instalador.verificar(),
+                Secao::Ajustes => self.tela_ajustes.verificar(),
+                _ => {}
+            }
         }
         self.tinha_foco = foco;
     }
@@ -191,6 +196,12 @@ impl App {
         /// Faixa à direita onde a barra de rolagem aparece, por cima do conteúdo.
         const RESERVA_ROLAGEM: f32 = 14.0;
 
+        if self.secao == Secao::Ajustes {
+            // Botões das sessões ficam fixos em cima; só a lista rola.
+            self.tela_ajustes.mostrar(ui);
+            return;
+        }
+
         let mut ir = None;
         egui::ScrollArea::vertical()
             .id_salt(self.secao.titulo())
@@ -205,7 +216,8 @@ impl App {
                             situacao_programa(instalador, item.id)
                         });
                     }
-                    Secao::Ajustes => cartoes::grupos(ui, dados::AJUSTES, &mut self.ajustes),
+                    // A aba Ajustes tem rolagem própria; nunca chega aqui.
+                    Secao::Ajustes => {}
                     Secao::Limpeza => cartoes::grupos(ui, dados::LIMPEZA, &mut self.limpeza),
                     Secao::Inicializacao => {
                         ui.add_space(20.0);
@@ -260,6 +272,9 @@ impl App {
 
     fn mudar_secao(&mut self, secao: Secao) {
         self.secao = secao;
+        if secao == Secao::Ajustes {
+            self.tela_ajustes.verificar();
+        }
         if secao == Secao::Programas {
             self.instalador.verificar();
         }
@@ -368,9 +383,8 @@ impl App {
     fn acao(&mut self) -> Option<(&'static str, &mut BTreeSet<&'static str>)> {
         match self.secao {
             Secao::Programas => Some(("Instalar", &mut self.programas)),
-            Secao::Ajustes => Some(("Aplicar ajustes", &mut self.ajustes)),
             Secao::Limpeza => Some(("Analisar", &mut self.limpeza)),
-            Secao::Inicio | Secao::Inicializacao | Secao::Configuracoes => None,
+            Secao::Inicio | Secao::Ajustes | Secao::Inicializacao | Secao::Configuracoes => None,
         }
     }
 }

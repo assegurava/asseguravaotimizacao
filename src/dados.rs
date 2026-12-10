@@ -9,7 +9,9 @@ use eframe::egui;
 #[derive(Clone, Copy)]
 pub enum Tom {
     Neutro,
+    #[allow(dead_code)] // sem uso desde que os ajustes viraram linhas
     Seguro,
+    #[allow(dead_code)]
     Moderado,
 }
 
@@ -88,14 +90,6 @@ const fn item(
     Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo: None, winget: None }
 }
 
-const fn ajuste(id: &'static str, nome: &'static str, descricao: &'static str, tom: Tom) -> Item {
-    let etiqueta = match tom {
-        Tom::Moderado => "Moderado",
-        _ => "Seguro",
-    };
-    Item { id, nome, descricao, etiqueta, tom, logo: None, winget: None }
-}
-
 pub const PROGRAMAS: &[Grupo] = &[
     Grupo {
         titulo: "Navegadores",
@@ -130,27 +124,6 @@ pub const ESSENCIAIS: &[&str] = &["google-chrome", "winrar", "discord"];
 pub fn programa(id: &str) -> Option<&'static Item> {
     PROGRAMAS.iter().flat_map(|grupo| grupo.itens).find(|item| item.id == id)
 }
-
-pub const AJUSTES: &[Grupo] = &[
-    Grupo {
-        titulo: "Seguros",
-        itens: &[
-            ajuste("mostrar-extensoes", "Mostrar extensões", "Exibe .exe, .pdf e outras no nome dos arquivos.", Tom::Seguro),
-            ajuste("barra-esquerda", "Barra à esquerda", "Alinha os ícones da barra de tarefas à esquerda. Só no Windows 11.", Tom::Seguro),
-            ajuste("sem-bing-iniciar", "Sem Bing no Iniciar", "Tira a pesquisa na internet do menu Iniciar.", Tom::Seguro),
-            ajuste("sem-sugestoes", "Sem sugestões", "Desativa sugestões e anúncios do Windows.", Tom::Seguro),
-            ajuste("menu-classico", "Menu clássico", "Volta o menu do botão direito antigo. Só no Windows 11.", Tom::Seguro),
-        ],
-    },
-    Grupo {
-        titulo: "Moderados",
-        itens: &[
-            ajuste("remover-apps", "Remover apps", "Remove apps que vêm com o Windows, como Clipchamp e Notícias.", Tom::Moderado),
-            ajuste("sem-widgets-copilot", "Sem Widgets e Copilot", "Desativa os Widgets e o Copilot.", Tom::Moderado),
-            ajuste("remover-onedrive", "Remover OneDrive", "Desinstala o OneDrive. Confira antes se há arquivos só na nuvem.", Tom::Moderado),
-        ],
-    },
-];
 
 pub const LIMPEZA: &[Grupo] = &[
     Grupo {

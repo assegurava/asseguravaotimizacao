@@ -1,0 +1,282 @@
+//! Sessão "Privacidade e Segurança" da aba Ajustes.
+//!
+//! Cada linha diz quais valores do registro grava. Nos pares, "ligado" é o
+//! recurso do Windows funcionando. Na tela, o interruptor ligado quer dizer
+//! que a mudança do nome da linha foi aplicada.
+
+use crate::otimizacao::{
+    Controle, Dado, Linha, Opcao, Raiz, Secao, Sessao, par, valor,
+};
+use Dado::{Ausente, Numero, Texto};
+use Raiz::{Maquina, Usuario};
+
+pub const SESSAO: Sessao = Sessao {
+    titulo: "Privacidade e Segurança",
+    secoes: &[SEGURANCA, CONTEUDO],
+};
+
+// ---------- Segurança ----------
+
+const SISTEMA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
+const UAC_SEMPRE: &[crate::otimizacao::Valor] = &[
+    valor(Maquina, SISTEMA, "ConsentPromptBehaviorAdmin", Numero(2)),
+    valor(Maquina, SISTEMA, "PromptOnSecureDesktop", Numero(1)),
+];
+const UAC_PADRAO: &[crate::otimizacao::Valor] = &[
+    valor(Maquina, SISTEMA, "ConsentPromptBehaviorAdmin", Numero(5)),
+    valor(Maquina, SISTEMA, "PromptOnSecureDesktop", Numero(1)),
+];
+const UAC_SEM_ESCURECER: &[crate::otimizacao::Valor] = &[
+    valor(Maquina, SISTEMA, "ConsentPromptBehaviorAdmin", Numero(5)),
+    valor(Maquina, SISTEMA, "PromptOnSecureDesktop", Numero(0)),
+];
+const UAC_NUNCA: &[crate::otimizacao::Valor] = &[
+    valor(Maquina, SISTEMA, "ConsentPromptBehaviorAdmin", Numero(0)),
+    valor(Maquina, SISTEMA, "PromptOnSecureDesktop", Numero(0)),
+];
+
+const CI: &str = r"SYSTEM\CurrentControlSet\Control\CI\Policy";
+const POWERSHELL: &str = r"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
+const EXPLORER_MAQUINA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer";
+
+const SEGURANCA: Secao = Secao {
+    titulo: "Segurança",
+    linhas: &[
+        Linha {
+            id: "uac",
+            nome: "Nível do Controle de Conta de Usuário",
+            descricao: "Quando o Windows avisa antes de um programa fazer mudanças como administrador.",
+            aviso: None,
+            controle: Controle::Lista {
+                opcoes: &[
+                    Opcao { nome: "Sempre notificar", valores: UAC_SEMPRE, confirmar: None },
+                    Opcao { nome: "Notificar (padrão)", valores: UAC_PADRAO, confirmar: None },
+                    Opcao { nome: "Notificar sem escurecer a tela", valores: UAC_SEM_ESCURECER, confirmar: None },
+                    Opcao {
+                        nome: "Nunca notificar",
+                        valores: UAC_NUNCA,
+                        confirmar: Some(
+                            "Com \"Nunca notificar\", qualquer programa pode virar administrador \
+                             sem perguntar, inclusive um vírus. Tem certeza?",
+                        ),
+                    },
+                ],
+                padrao: 1,
+                sem_volta: None,
+            },
+        },
+        Linha {
+            id: "ingresso-trabalho",
+            nome: "Bloquear avisos de ingresso no local de trabalho",
+            descricao: "Para os avisos \"Permitir que minha organização gerencie meu dispositivo\" em todo o Windows.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SOFTWARE\Policies\Microsoft\Windows\WorkplaceJoin", "BlockAADWorkplaceJoin", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "bitlocker-automatico",
+            nome: "Impedir a criptografia automática do BitLocker",
+            descricao: "O Windows não criptografa mais o disco sozinho. Não muda nada se o disco já estiver criptografado.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SYSTEM\CurrentControlSet\Control\BitLocker", "PreventDeviceEncryption", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "wpbt",
+            nome: "Bloquear programas do firmware (WPBT)",
+            descricao: "Impede o fabricante do PC de instalar programas e drivers próprios pela placa-mãe. Vale depois de reiniciar.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SYSTEM\CurrentControlSet\Control\Session Manager", "DisableWpbtExecution", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "sensor-wifi",
+            nome: "Desativar o Sensor de Wi-Fi",
+            descricao: "Não compartilha senhas de Wi-Fi com contatos nem conecta sozinho em redes abertas sugeridas.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Maquina, r"SOFTWARE\Microsoft\PolicyManager\default\WiFi\AllowAutoConnectToWiFiSenseHotspots", "value", Numero(1), Numero(0)),
+                    par(Maquina, r"SOFTWARE\Microsoft\PolicyManager\default\WiFi\AllowWiFiHotSpotReporting", "value", Numero(1), Numero(0)),
+                ],
+                ausente_ligado: false,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "manutencao-automatica",
+            nome: "Desativar a manutenção automática",
+            descricao: "Para as tarefas que o Windows roda com o PC parado, como otimizar o disco e procurar problemas.",
+            aviso: Some("Também para a otimização automática do disco."),
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "relatorio-erros",
+            nome: "Desativar o relatório de erros",
+            descricao: "Não envia para a Microsoft informações sobre programas que travam ou fecham com erro.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Maquina, r"SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting", "Disabled", Ausente, Numero(1)),
+                    par(Maquina, r"SOFTWARE\Microsoft\Windows\Windows Error Reporting", "Disabled", Numero(0), Numero(1)),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "assistencia-remota",
+            nome: "Desativar a Assistência Remota",
+            descricao: "Ninguém consegue se conectar ao seu PC pela Assistência Remota para dar suporte.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SYSTEM\CurrentControlSet\Control\Remote Assistance", "fAllowToGetHelp", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "controle-inteligente",
+            nome: "Controle inteligente de aplicativos",
+            descricao: "Bloqueia programas desconhecidos ou potencialmente perigosos antes de abrirem.",
+            aviso: Some("Depois de desligado, só volta reinstalando o Windows."),
+            controle: Controle::Lista {
+                opcoes: &[
+                    Opcao { nome: "Ligado", valores: &[valor(Maquina, CI, "VerifiedAndReputablePolicyState", Numero(1))], confirmar: None },
+                    Opcao { nome: "Avaliação", valores: &[valor(Maquina, CI, "VerifiedAndReputablePolicyState", Numero(2))], confirmar: None },
+                    Opcao {
+                        nome: "Desligado",
+                        valores: &[valor(Maquina, CI, "VerifiedAndReputablePolicyState", Numero(0))],
+                        confirmar: Some(
+                            "Depois de desligado, o Controle inteligente de aplicativos não liga \
+                             de novo, nem por aqui nem pelo Windows. Só volta reinstalando o \
+                             Windows. Tem certeza?",
+                        ),
+                    },
+                ],
+                padrao: 2,
+                sem_volta: Some(2),
+            },
+        },
+        Linha {
+            id: "modo-desenvolvedor",
+            nome: "Ativar o modo de desenvolvedor",
+            descricao: "Permite instalar aplicativos de qualquer origem, inclusive arquivos avulsos.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock", "AllowDevelopmentWithoutDevLicense", Numero(1), Numero(0))],
+                ausente_ligado: false,
+                aplicar_liga: true,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "politica-powershell",
+            nome: "Política de execução do PowerShell",
+            descricao: "Quais scripts do PowerShell podem rodar neste PC.",
+            aviso: None,
+            controle: Controle::Lista {
+                opcoes: &[
+                    Opcao { nome: "Restrito (padrão)", valores: &[valor(Maquina, POWERSHELL, "ExecutionPolicy", Texto("Restricted"))], confirmar: None },
+                    Opcao { nome: "Só assinados", valores: &[valor(Maquina, POWERSHELL, "ExecutionPolicy", Texto("AllSigned"))], confirmar: None },
+                    Opcao { nome: "Assinado remotamente", valores: &[valor(Maquina, POWERSHELL, "ExecutionPolicy", Texto("RemoteSigned"))], confirmar: None },
+                    Opcao {
+                        nome: "Sem restrição",
+                        valores: &[valor(Maquina, POWERSHELL, "ExecutionPolicy", Texto("Unrestricted"))],
+                        confirmar: Some("Scripts baixados da internet vão poder rodar só com um aviso. Tem certeza?"),
+                    },
+                    Opcao {
+                        nome: "Ignorar (Bypass)",
+                        valores: &[valor(Maquina, POWERSHELL, "ExecutionPolicy", Texto("Bypass"))],
+                        confirmar: Some("Qualquer script vai rodar sem nenhum aviso. Tem certeza?"),
+                    },
+                ],
+                padrao: 0,
+                sem_volta: None,
+            },
+        },
+        Linha {
+            id: "origem-apps",
+            nome: "Escolher onde obter aplicativos",
+            descricao: "Permitir apps de qualquer lugar ou limitar as instalações à Microsoft Store.",
+            aviso: None,
+            controle: Controle::Lista {
+                opcoes: &[
+                    Opcao { nome: "Qualquer lugar", valores: &[valor(Maquina, EXPLORER_MAQUINA, "AicEnabled", Texto("Anywhere"))], confirmar: None },
+                    Opcao { nome: "Qualquer lugar, avisando se há na Store", valores: &[valor(Maquina, EXPLORER_MAQUINA, "AicEnabled", Texto("Recommendations"))], confirmar: None },
+                    Opcao { nome: "Avisar antes de instalar fora da Store", valores: &[valor(Maquina, EXPLORER_MAQUINA, "AicEnabled", Texto("PreferStore"))], confirmar: None },
+                    Opcao {
+                        nome: "Só da Microsoft Store",
+                        valores: &[valor(Maquina, EXPLORER_MAQUINA, "AicEnabled", Texto("StoreOnly"))],
+                        confirmar: Some("Programas baixados de sites (Chrome, Discord, jogos...) não vão mais instalar. Tem certeza?"),
+                    },
+                ],
+                padrao: 0,
+                sem_volta: None,
+            },
+        },
+    ],
+};
+
+// ---------- Conteúdo e publicidade ----------
+
+const CDM: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+
+/// Interruptor de um valor do ContentDeliveryManager (1 ligado, 0 desligado).
+macro_rules! cdm {
+    ($id:literal, $nome:literal, $descricao:literal, $valor:literal) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, CDM, $valor, Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        }
+    };
+}
+
+const CONTEUDO: Secao = Secao {
+    titulo: "Conteúdo e publicidade",
+    linhas: &[
+        Linha {
+            id: "conteudo-todos",
+            nome: "Bloquear anúncios, sugestões e conteúdo promocional",
+            descricao: "Aplica ou desfaz de uma vez todas as opções abaixo.",
+            aviso: None,
+            controle: Controle::Todos,
+        },
+        cdm!("entrega-conteudo", "Bloquear a entrega de conteúdo", "O Windows não baixa conteúdo promocional nem instala sozinho apps sugeridos.", "ContentDeliveryAllowed"),
+        cdm!("conteudo-assinado", "Bloquear conteúdo assinado", "Corta o conteúdo promocional da Microsoft e de parceiros em todo o Windows.", "SubscribedContentEnabled"),
+        cdm!("gerenciamento-recursos", "Bloquear recursos promocionais", "Desativa recursos promocionais e instalações automáticas de apps.", "FeatureManagementEnabled"),
+        cdm!("pouso-suave", "Desativar dicas do Windows", "Para as dicas e notificações sobre recursos do Windows enquanto você usa o PC.", "SoftLandingEnabled"),
+        cdm!("apps-fabricante", "Bloquear apps do fabricante", "O fabricante do PC não instala mais programas extras sozinho.", "OemPreInstalledAppsEnabled"),
+        cdm!("apps-sugeridos", "Bloquear apps sugeridos", "A Microsoft não instala mais sozinha apps sugeridos, como jogos no Iniciar.", "PreInstalledAppsEnabled"),
+        cdm!("historico-apps", "Parar de rastrear apps pré-instalados", "Não registra mais se os apps pré-instalados já foram ativados.", "PreInstalledAppsEverEnabled"),
+        cdm!("instalacao-silenciosa", "Bloquear instalação silenciosa de apps", "Apps não são mais instalados escondidos, em segundo plano.", "SilentInstalledAppsEnabled"),
+    ],
+};

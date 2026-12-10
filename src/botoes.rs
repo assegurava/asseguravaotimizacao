@@ -21,6 +21,24 @@ pub fn secundario(ui: &mut egui::Ui, texto: &str, ativo: bool) -> Response {
     pilula(ui, texto, 14.0, tema::CINZA_BOTAO, Color32::from_rgb(0x5A, 0x5F, 0x6D), tema::TEXTO, ativo, true)
 }
 
+/// Moldura das janelas que aparecem por cima da tela.
+pub fn quadro_janela() -> egui::Frame {
+    egui::Frame::new()
+        .fill(tema::PAINEL)
+        .stroke(Stroke::new(3.0, tema::CONTORNO))
+        .corner_radius(10.0)
+        .inner_margin(18.0)
+}
+
+/// Título grande das janelas.
+pub fn titulo_janela(ui: &mut egui::Ui, texto: &str) {
+    ui.label(
+        egui::RichText::new(texto.to_uppercase())
+            .font(FontId::new(22.0, tema::fonte_titulo()))
+            .color(tema::destaque_claro()),
+    );
+}
+
 /// Etiqueta em pílula, só para mostrar informação (não é clicável).
 pub fn contador(ui: &mut egui::Ui, texto: &str) {
     let galeria = ui.painter().layout_no_wrap(

@@ -1,0 +1,246 @@
+//! Motor das opções da aba Ajustes: cada opção é um interruptor ou uma lista
+//! que grava valores no registro do Windows. As listas de opções ficam em
+//! arquivos próprios (por exemplo, `privacidade.rs`).
+
+use std::collections::HashMap;
+
+use winreg::RegKey;
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS, KEY_READ};
+
+/// Onde fica o valor: na conta do usuário ou no PC inteiro.
+#[derive(Clone, Copy)]
+pub enum Raiz {
+    Usuario,
+    Maquina,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Dado {
+    Numero(u32),
+    Texto(&'static str),
+    /// O valor não existe (gravar `Ausente` apaga o valor).
+    Ausente,
+}
+
+/// Um valor do registro com o dado de cada lado do interruptor.
+pub struct Par {
+    pub raiz: Raiz,
+    pub chave: &'static str,
+    pub nome: &'static str,
+    pub ligado: Dado,
+    pub desligado: Dado,
+}
+
+/// Um valor do registro com um dado só (usado nas listas).
+pub struct Valor {
+    pub raiz: Raiz,
+    pub chave: &'static str,
+    pub nome: &'static str,
+    pub dado: Dado,
+}
+
+pub struct Opcao {
+    pub nome: &'static str,
+    pub valores: &'static [Valor],
+    /// Pede confirmação antes de escolher esta opção.
+    pub confirmar: Option<&'static str>,
+}
+
+pub enum Controle {
+    /// Na tela, o interruptor ligado quer dizer "mudança aplicada". Na
+    /// maioria das opções isso é o recurso do Windows desligado.
+    Interruptor {
+        pares: &'static [Par],
+        /// O que o Windows faz quando o valor não existe.
+        ausente_ligado: bool,
+        /// A mudança é ligar o recurso, não desligar (ex.: modo de desenvolvedor).
+        aplicar_liga: bool,
+        /// Pede confirmação antes de aplicar a mudança.
+        confirmar: Option<&'static str>,
+    },
+    Lista {
+        opcoes: &'static [Opcao],
+        /// Opção mostrada quando nenhuma combina (o padrão do Windows).
+        padrao: usize,
+        /// Opção sem volta: quando escolhida, a lista fica travada.
+        sem_volta: Option<usize>,
+    },
+    /// Interruptor que liga ou desliga todos os outros da mesma seção.
+    Todos,
+}
+
+pub struct Linha {
+    pub id: &'static str,
+    pub nome: &'static str,
+    pub descricao: &'static str,
+    /// Aviso sempre visível, em amarelo.
+    pub aviso: Option<&'static str>,
+    pub controle: Controle,
+}
+
+pub struct Secao {
+    pub titulo: &'static str,
+    pub linhas: &'static [Linha],
+}
+
+pub struct Sessao {
+    pub titulo: &'static str,
+    pub secoes: &'static [Secao],
+}
+
+/// Situação lida do registro.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Estado {
+    /// `true`: a mudança está aplicada.
+    Interruptor(bool),
+    Lista(usize),
+}
+
+// ---------- registro ----------
+
+fn raiz(r: Raiz) -> RegKey {
+    match r {
+        Raiz::Usuario => RegKey::predef(HKEY_CURRENT_USER),
+        Raiz::Maquina => RegKey::predef(HKEY_LOCAL_MACHINE),
+    }
+}
+
+/// Valor como está no registro agora.
+#[derive(PartialEq)]
+enum Lido {
+    Numero(u32),
+    Texto(String),
+    Ausente,
+}
+
+/// Lê o valor. `Ausente` se a chave ou o valor não existem.
+fn ler(r: Raiz, chave: &str, nome: &str) -> Lido {
+    let Ok(k) = raiz(r).open_subkey_with_flags(chave, KEY_READ) else { return Lido::Ausente };
+    if let Ok(n) = k.get_value::<u32, _>(nome) {
+        return Lido::Numero(n);
+    }
+    match k.get_value::<String, _>(nome) {
+        Ok(t) => Lido::Texto(t),
+        Err(_) => Lido::Ausente,
+    }
+}
+
+fn mesmo(lido: &Lido, dado: Dado) -> bool {
+    match (lido, dado) {
+        (Lido::Numero(a), Dado::Numero(b)) => *a == b,
+        (Lido::Texto(a), Dado::Texto(b)) => a.eq_ignore_ascii_case(b),
+        (Lido::Ausente, Dado::Ausente) => true,
+        _ => false,
+    }
+}
+
+fn gravar(r: Raiz, chave: &str, nome: &str, dado: Dado) -> std::io::Result<()> {
+    match dado {
+        Dado::Ausente => match raiz(r).open_subkey_with_flags(chave, KEY_ALL_ACCESS) {
+            Ok(k) => match k.delete_value(nome) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        },
+        Dado::Numero(n) => raiz(r).create_subkey(chave)?.0.set_value(nome, &n),
+        Dado::Texto(t) => raiz(r).create_subkey(chave)?.0.set_value(nome, &t.to_owned()),
+    }
+}
+
+// ---------- estados ----------
+
+impl Linha {
+    pub fn ler(&self, secao: &Secao) -> Estado {
+        match &self.controle {
+            Controle::Interruptor { pares, ausente_ligado, aplicar_liga, .. } => {
+                Estado::Interruptor(interruptor_ligado(pares, *ausente_ligado) == *aplicar_liga)
+            }
+            Controle::Lista { opcoes, padrao, .. } => {
+                let escolhida = opcoes.iter().position(|o| {
+                    o.valores.iter().all(|v| mesmo(&ler(v.raiz, v.chave, v.nome), v.dado))
+                });
+                Estado::Lista(escolhida.unwrap_or(*padrao))
+            }
+            // "Todos" fica aplicado só quando todas as outras estão aplicadas.
+            Controle::Todos => Estado::Interruptor(secao.linhas.iter().all(|l| match &l.controle {
+                Controle::Interruptor { .. } => l.ler(secao) == Estado::Interruptor(true),
+                _ => true,
+            })),
+        }
+    }
+
+    /// Aplica a mudança (`aplicar`) ou volta ao padrão do Windows.
+    /// Em "Todos", faz isso com todos os interruptores da seção.
+    pub fn aplicar(&self, secao: &Secao, aplicar: bool) -> std::io::Result<()> {
+        match &self.controle {
+            Controle::Interruptor { pares, aplicar_liga, .. } => gravar_pares(pares, aplicar == *aplicar_liga),
+            Controle::Todos => {
+                for linha in secao.linhas {
+                    if let Controle::Interruptor { .. } = &linha.controle {
+                        linha.aplicar(secao, aplicar)?;
+                    }
+                }
+                Ok(())
+            }
+            Controle::Lista { .. } => Ok(()),
+        }
+    }
+
+    pub fn escolher(&self, indice: usize) -> std::io::Result<()> {
+        if let Controle::Lista { opcoes, .. } = &self.controle {
+            if let Some(opcao) = opcoes.get(indice) {
+                for v in opcao.valores {
+                    gravar(v.raiz, v.chave, v.nome, v.dado)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Ligado só se nenhum valor está no lado "desligado". Basta um desligado
+/// (por exemplo, uma política deixada por outro programa) para o recurso
+/// não funcionar, então a linha mostra desligado e ligar grava todos.
+fn interruptor_ligado(pares: &[Par], ausente_ligado: bool) -> bool {
+    !pares.iter().any(|p| {
+        let atual = ler(p.raiz, p.chave, p.nome);
+        if mesmo(&atual, p.desligado) {
+            true
+        } else if mesmo(&atual, p.ligado) {
+            false
+        } else {
+            atual == Lido::Ausente && !ausente_ligado
+        }
+    })
+}
+
+fn gravar_pares(pares: &[Par], ligar: bool) -> std::io::Result<()> {
+    for p in pares {
+        gravar(p.raiz, p.chave, p.nome, if ligar { p.ligado } else { p.desligado })?;
+    }
+    Ok(())
+}
+
+/// Lê a situação de todas as linhas de uma sessão.
+pub fn ler_sessao(sessao: &Sessao) -> HashMap<&'static str, Estado> {
+    let mut estados = HashMap::new();
+    for secao in sessao.secoes {
+        for linha in secao.linhas {
+            estados.insert(linha.id, linha.ler(secao));
+        }
+    }
+    estados
+}
+
+// ---------- atalhos para escrever as listas ----------
+
+/// Interruptor de um valor numérico.
+pub const fn par(raiz: Raiz, chave: &'static str, nome: &'static str, ligado: Dado, desligado: Dado) -> Par {
+    Par { raiz, chave, nome, ligado, desligado }
+}
+
+pub const fn valor(raiz: Raiz, chave: &'static str, nome: &'static str, dado: Dado) -> Valor {
+    Valor { raiz, chave, nome, dado }
+}

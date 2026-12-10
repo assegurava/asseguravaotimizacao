@@ -1,0 +1,322 @@
+//! Aba Ajustes: botões das sessões, atalhos das seções e linhas com
+//! interruptor ou lista. Cada mudança é gravada na hora.
+
+use std::collections::HashMap;
+
+use eframe::egui::{self, Color32, Sense, Stroke, pos2, vec2};
+
+use crate::ajustes::{Ponto, Restauracao};
+use crate::otimizacao::{self, Controle, Estado, Sessao};
+use crate::{botoes, cartoes, privacidade, tema};
+
+const SESSOES: &[&Sessao] = &[&privacidade::SESSAO];
+const LARGURA_CONTROLE: f32 = 250.0;
+
+/// Mudança que espera a pessoa confirmar numa janela.
+struct Pedido {
+    secao: usize,
+    linha: usize,
+    acao: Acao,
+    texto: &'static str,
+}
+
+#[derive(Clone, Copy)]
+enum Acao {
+    Interruptor(bool),
+    Escolher(usize),
+}
+
+#[derive(Default)]
+pub struct TelaAjustes {
+    sessao: usize,
+    estados: HashMap<&'static str, Estado>,
+    /// Seção para onde rolar no próximo quadro (clique num atalho).
+    ir_para: Option<usize>,
+    erro: Option<String>,
+    pedido: Option<Pedido>,
+    restauracao: Restauracao,
+}
+
+impl TelaAjustes {
+    /// Lê o registro de novo. Rápido; é chamado ao entrar na aba e ao voltar o foco.
+    pub fn verificar(&mut self) {
+        self.estados = otimizacao::ler_sessao(SESSOES[self.sessao]);
+    }
+
+    pub fn mostrar(&mut self, ui: &mut egui::Ui) {
+        if self.estados.is_empty() {
+            self.verificar();
+        }
+        self.cabecalho(ui);
+        ui.add_space(8.0);
+        self.atalhos(ui);
+        if let Some(erro) = &self.erro {
+            ui.add_space(6.0);
+            ui.colored_label(tema::VERMELHO, erro);
+        }
+        ui.add_space(8.0);
+
+        const RESERVA_ROLAGEM: f32 = 14.0;
+        egui::ScrollArea::vertical()
+            .id_salt(("ajustes", self.sessao))
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - RESERVA_ROLAGEM);
+                let sessao = SESSOES[self.sessao];
+                for (s, secao) in sessao.secoes.iter().enumerate() {
+                    if self.ir_para == Some(s) {
+                        ui.scroll_to_cursor(Some(egui::Align::TOP));
+                        self.ir_para = None;
+                    }
+                    if s > 0 {
+                        ui.add_space(14.0);
+                    }
+                    cartoes::faixa_grupo(ui, secao.titulo);
+                    ui.add_space(8.0);
+                    for l in 0..secao.linhas.len() {
+                        self.linha(ui, s, l);
+                        ui.add_space(6.0);
+                    }
+                }
+                ui.add_space(8.0);
+            });
+
+        self.janela_confirmar(ui);
+    }
+
+    /// Botões das sessões e o ponto de restauração.
+    fn cabecalho(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for (n, sessao) in SESSOES.iter().enumerate() {
+                if aba_sessao(ui, sessao.titulo, n == self.sessao) && n != self.sessao {
+                    self.sessao = n;
+                    self.verificar();
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let situacao = self.restauracao.situacao();
+                let criando = situacao == Some(Ponto::Criando);
+                if botoes::secundario(ui, "Criar ponto de restauração", !criando)
+                    .on_hover_text("Cria um ponto para voltar o Windows como está agora, se algo der errado.")
+                    .clicked()
+                {
+                    self.restauracao.criar(ui.ctx());
+                }
+                ui.add_space(6.0);
+                match situacao {
+                    Some(Ponto::Criando) => {
+                        ui.spinner();
+                        ui.weak("Criando...");
+                    }
+                    Some(Ponto::Criado) => {
+                        ui.colored_label(tema::VERDE, "✓ Ponto criado");
+                    }
+                    Some(Ponto::JaRecente) => {
+                        ui.colored_label(tema::VERDE, "✓ Já há um de menos de 24 h");
+                    }
+                    Some(Ponto::Desligado) => {
+                        ui.colored_label(tema::AMARELO, "Proteção do sistema desligada")
+                            .on_hover_text("Ligue em Configurações > Sistema > Sobre > Proteção do sistema.");
+                    }
+                    Some(Ponto::Falhou) => {
+                        ui.colored_label(tema::VERMELHO, "Não deu para criar");
+                    }
+                    None => {}
+                }
+            });
+        });
+    }
+
+    /// Pílulas com o nome de cada seção; clicar rola até ela.
+    fn atalhos(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for (n, secao) in SESSOES[self.sessao].secoes.iter().enumerate() {
+                let texto = ui.painter().layout_no_wrap(
+                    secao.titulo.to_uppercase(),
+                    egui::FontId::new(12.0, tema::fonte_titulo()),
+                    tema::TEXTO,
+                );
+                let tamanho = texto.size() + vec2(20.0, 10.0);
+                let (area, resposta) = ui.allocate_exact_size(tamanho, Sense::click());
+                let fundo = if resposta.hovered() { tema::destaque() } else { tema::FUNDO_LATERAL };
+                ui.painter().rect(area, tamanho.y / 2.0, fundo, Stroke::new(1.5, tema::destaque()), egui::StrokeKind::Inside);
+                ui.painter().galley(area.center() - texto.size() / 2.0, texto, tema::TEXTO);
+                if resposta.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    self.ir_para = Some(n);
+                }
+            }
+        });
+    }
+
+    fn linha(&mut self, ui: &mut egui::Ui, s: usize, l: usize) {
+        let secao = &SESSOES[self.sessao].secoes[s];
+        let linha = &secao.linhas[l];
+        let estado = self.estados.get(linha.id).copied();
+        let mut acao = None;
+
+        egui::Frame::new()
+            .fill(tema::PAINEL)
+            .stroke(Stroke::new(2.0, tema::CONTORNO))
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let largura_texto = (ui.available_width() - LARGURA_CONTROLE).max(160.0);
+                    ui.allocate_ui_with_layout(
+                        vec2(largura_texto, 0.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_max_width(largura_texto);
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(egui::RichText::new(linha.nome).color(tema::TEXTO).strong());
+                            ui.label(egui::RichText::new(linha.descricao).size(12.5).color(tema::TEXTO_FRACO));
+                            if let Some(aviso) = linha.aviso {
+                                ui.label(egui::RichText::new(format!("⚠ {aviso}")).size(12.0).color(tema::AMARELO));
+                            }
+                        },
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        match (&linha.controle, estado) {
+                            (Controle::Lista { opcoes, sem_volta, .. }, Some(Estado::Lista(atual))) => {
+                                let travada = *sem_volta == Some(atual);
+                                let mut escolha = atual;
+                                ui.add_enabled_ui(!travada, |ui| {
+                                    egui::ComboBox::from_id_salt(("lista", linha.id))
+                                        .width(220.0)
+                                        .selected_text(opcoes[atual].nome)
+                                        .show_ui(ui, |ui| {
+                                            for (n, opcao) in opcoes.iter().enumerate() {
+                                                ui.selectable_value(&mut escolha, n, opcao.nome);
+                                            }
+                                        });
+                                });
+                                if escolha != atual {
+                                    acao = Some(Acao::Escolher(escolha));
+                                }
+                            }
+                            (_, Some(Estado::Interruptor(aplicado))) => {
+                                if interruptor(ui, aplicado).clicked() {
+                                    acao = Some(Acao::Interruptor(!aplicado));
+                                }
+                                ui.add_space(6.0);
+                                ui.label(
+                                    egui::RichText::new(if aplicado { "APLICADO" } else { "PADRÃO" })
+                                        .font(egui::FontId::new(13.0, tema::fonte_titulo()))
+                                        .color(if aplicado { tema::VERDE } else { tema::TEXTO_FRACO }),
+                                )
+                                .on_hover_text(if aplicado {
+                                    "A mudança está feita. Desligue para voltar ao padrão do Windows."
+                                } else {
+                                    "Como o Windows vem de fábrica. Ligue para aplicar a mudança."
+                                });
+                            }
+                            _ => {}
+                        }
+                    });
+                });
+            });
+
+        if let Some(acao) = acao {
+            // Algumas mudanças pedem confirmação antes.
+            let texto = match (&linha.controle, acao) {
+                (Controle::Interruptor { confirmar: Some(t), .. }, Acao::Interruptor(true)) => Some(*t),
+                (Controle::Lista { opcoes, .. }, Acao::Escolher(n)) => opcoes[n].confirmar,
+                _ => None,
+            };
+            match texto {
+                Some(texto) => self.pedido = Some(Pedido { secao: s, linha: l, acao, texto }),
+                None => self.executar(s, l, acao),
+            }
+        }
+    }
+
+    fn executar(&mut self, s: usize, l: usize, acao: Acao) {
+        let secao = &SESSOES[self.sessao].secoes[s];
+        let linha = &secao.linhas[l];
+        let resultado = match acao {
+            Acao::Interruptor(aplicar) => linha.aplicar(secao, aplicar),
+            Acao::Escolher(n) => linha.escolher(n),
+        };
+        self.erro = resultado.err().map(|e| {
+            let dica = if e.kind() == std::io::ErrorKind::PermissionDenied {
+                " Abra o app como administrador."
+            } else {
+                ""
+            };
+            format!("Não deu para mudar \"{}\": {e}.{dica}", linha.nome)
+        });
+        self.verificar();
+    }
+
+    fn janela_confirmar(&mut self, ui: &mut egui::Ui) {
+        let Some(pedido) = &self.pedido else { return };
+        let (s, l, acao, texto) = (pedido.secao, pedido.linha, pedido.acao, pedido.texto);
+        let nome = SESSOES[self.sessao].secoes[s].linhas[l].nome;
+        let mut fechar = false;
+        let mut confirmar = false;
+        let resposta = egui::Modal::new(egui::Id::unique("confirmar-ajuste"))
+            .frame(botoes::quadro_janela())
+            .show(ui.ctx(), |ui| {
+                ui.set_width(380.0);
+                botoes::titulo_janela(ui, "Atenção");
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new(nome).strong());
+                ui.add_space(4.0);
+                ui.label(texto);
+                ui.add_space(14.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    confirmar = botoes::secundario(ui, "Sim, mudar", true).clicked();
+                    ui.add_space(4.0);
+                    fechar = botoes::principal(ui, "Cancelar", true).clicked();
+                });
+            });
+        if resposta.should_close() {
+            fechar = true;
+        }
+        if confirmar {
+            self.pedido = None;
+            self.executar(s, l, acao);
+        } else if fechar {
+            self.pedido = None;
+        }
+    }
+}
+
+/// Aba de uma sessão, no estilo das faixas.
+fn aba_sessao(ui: &mut egui::Ui, titulo: &str, selecionada: bool) -> bool {
+    let texto = ui.painter().layout_no_wrap(
+        titulo.to_uppercase(),
+        egui::FontId::new(15.0, tema::fonte_titulo()),
+        tema::TEXTO,
+    );
+    let tamanho = texto.size() + vec2(28.0, 14.0);
+    let (area, resposta) = ui.allocate_exact_size(tamanho, Sense::click());
+    let fundo = if selecionada {
+        tema::destaque()
+    } else if resposta.hovered() {
+        Color32::from_rgb(0x2A, 0x2D, 0x35)
+    } else {
+        tema::FUNDO_LATERAL
+    };
+    ui.painter().rect(area, 4.0, fundo, Stroke::new(2.0, tema::CONTORNO), egui::StrokeKind::Inside);
+    cartoes::texto_com_sombra(ui.painter(), area.center() - texto.size() / 2.0, texto);
+    resposta.clicked()
+}
+
+/// Interruptor no estilo do app: pílula com bolinha e contorno grosso.
+fn interruptor(ui: &mut egui::Ui, ligado: bool) -> egui::Response {
+    let (area, resposta) = ui.allocate_exact_size(vec2(48.0, 26.0), Sense::click());
+    let resposta = resposta.on_hover_cursor(egui::CursorIcon::PointingHand);
+    resposta.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, ligado, ""));
+    let animacao = ui.ctx().animate_bool_responsive(resposta.id, ligado);
+    let pintor = ui.painter();
+    let raio = area.height() / 2.0;
+    let fundo = if ligado { tema::destaque() } else { tema::CINZA_BOTAO };
+    pintor.rect(area, raio, fundo, Stroke::new(2.0, tema::CONTORNO), egui::StrokeKind::Inside);
+    let x = egui::lerp((area.left() + raio)..=(area.right() - raio), animacao);
+    let bolinha = if resposta.hovered() { Color32::WHITE } else { tema::TEXTO };
+    pintor.circle(pos2(x, area.center().y), raio - 5.0, bolinha, Stroke::new(2.0, tema::CONTORNO));
+    resposta
+}
