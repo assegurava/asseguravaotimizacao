@@ -64,7 +64,7 @@ fn abrir(transparente: bool) -> eframe::Result {
     };
 
     eframe::run_native(
-        "Pós-Instalação Windows",
+        "Assegurava Optimizer",
         opcoes,
         Box::new(move |cc| {
             janela::tirar_borda_do_windows(cc);

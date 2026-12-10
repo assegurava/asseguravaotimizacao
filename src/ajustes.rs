@@ -54,7 +54,7 @@ impl Restauracao {
 fn criar_ponto_de_restauracao() -> Ponto {
     // Códigos: 0 criado, 2 já existe um recente, 3 proteção do sistema desligada.
     const SCRIPT: &str = "$antes = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue).Count\n\
-        try { Checkpoint-Computer -Description 'Pos-Instalacao: antes dos ajustes' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop } catch { exit 3 }\n\
+        try { Checkpoint-Computer -Description 'Assegurava Optimizer: antes dos ajustes' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop } catch { exit 3 }\n\
         $depois = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue).Count\n\
         if ($depois -gt $antes) { exit 0 } else { exit 2 }";
     let codigo = Command::new("powershell")
