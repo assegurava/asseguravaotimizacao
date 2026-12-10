@@ -1,6 +1,7 @@
 // Na versao final (release), nao abre uma janela de terminal junto com o app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cartoes;
 mod dados;
 mod lateral;
 mod telas;

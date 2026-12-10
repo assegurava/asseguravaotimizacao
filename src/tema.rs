@@ -22,6 +22,8 @@ pub const AZUL_CLARO: Color32 = cor(0x4FC3FF);
 pub const CINZA_BOTAO: Color32 = cor(0x4A4E5A);
 pub const VERDE: Color32 = cor(0x3DDC84);
 pub const VERMELHO: Color32 = cor(0xFF4D5E);
+/// Etiqueta de risco moderado.
+pub const AMARELO: Color32 = cor(0xFFC14D);
 pub const TEXTO: Color32 = cor(0xF2F4F8);
 pub const TEXTO_FRACO: Color32 = cor(0xA0A6B4);
 

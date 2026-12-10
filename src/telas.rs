@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use eframe::egui;
 
-use crate::{dados, lateral, tema};
+use crate::{cartoes, dados, lateral, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
 pub enum Secao {
@@ -95,11 +95,9 @@ impl eframe::App for App {
                 .auto_shrink(false)
                 .show(ui, |ui| match self.secao {
                     Secao::Inicio => self.inicio(ui),
-                    Secao::Programas => grupos(ui, dados::PROGRAMAS, &mut self.programas),
-                    Secao::Ajustes => grupos(ui, dados::AJUSTES, &mut self.ajustes),
-                    Secao::Limpeza => {
-                        cartao(ui, "Itens", dados::LIMPEZA, &mut self.limpeza);
-                    }
+                    Secao::Programas => cartoes::grupos(ui, dados::PROGRAMAS, &mut self.programas),
+                    Secao::Ajustes => cartoes::grupos(ui, dados::AJUSTES, &mut self.ajustes),
+                    Secao::Limpeza => cartoes::grupos(ui, dados::LIMPEZA, &mut self.limpeza),
                     Secao::Inicializacao => {
                         ui.add_space(20.0);
                         ui.vertical_centered(|ui| ui.weak("A lista aparecerá aqui."));
@@ -203,8 +201,7 @@ fn cabecalho(ui: &mut egui::Ui, titulo: &str, descricao: &str) {
 
     // Título com uma sombra escura deslocada, como nos jogos.
     let posicao = pos2(aba.left() + 16.0, aba.center().y - texto.size().y / 2.0);
-    pintor.galley_with_override_text_color(posicao + vec2(2.0, 2.0), texto.clone(), tema::CONTORNO);
-    pintor.galley(posicao, texto, tema::TEXTO);
+    cartoes::texto_com_sombra(&pintor, posicao, texto);
 
     pintor.text(
         pos2(faixa.left() + 14.0, faixa.center().y),
@@ -225,37 +222,4 @@ fn barra_de_acao(ui: &mut egui::Ui, botao: &str, selecionados: usize) {
         });
     });
     ui.add_space(8.0);
-}
-
-fn grupos(
-    ui: &mut egui::Ui,
-    lista: &[(&'static str, &[&'static str])],
-    marcados: &mut BTreeSet<&'static str>,
-) {
-    for (titulo, itens) in lista {
-        cartao(ui, titulo, itens, marcados);
-    }
-}
-
-/// Caixa com um título e uma lista de itens marcáveis.
-fn cartao(
-    ui: &mut egui::Ui,
-    titulo: &str,
-    itens: &[&'static str],
-    marcados: &mut BTreeSet<&'static str>,
-) {
-    tema::quadro().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.strong(titulo);
-        for &item in itens {
-            let mut marcado = marcados.contains(item);
-            if ui.checkbox(&mut marcado, item).changed() {
-                if marcado {
-                    marcados.insert(item);
-                } else {
-                    marcados.remove(item);
-                }
-            }
-        }
-    });
 }
