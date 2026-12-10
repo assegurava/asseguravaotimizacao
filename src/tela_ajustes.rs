@@ -34,6 +34,8 @@ pub struct TelaAjustes {
     ir_para: Option<usize>,
     erro: Option<String>,
     pedido: Option<Pedido>,
+    /// Janela "aplicar tudo" (`true`) ou "desfazer tudo" (`false`) aberta.
+    tudo: Option<bool>,
     restauracao: Restauracao,
 }
 
@@ -82,6 +84,68 @@ impl TelaAjustes {
             });
 
         self.janela_confirmar(ui);
+        self.janela_tudo(ui);
+    }
+
+    /// Aplica ou desfaz todos os interruptores da sessão. As listas ficam
+    /// de fora, porque algumas não têm volta ou deixam o PC menos seguro.
+    fn mudar_tudo(&mut self, aplicar: bool) {
+        let sessao = SESSOES[self.sessao];
+        let mut falhas = Vec::new();
+        for secao in sessao.secoes {
+            for linha in secao.linhas {
+                if let Controle::Interruptor { .. } = linha.controle {
+                    if let Err(e) = linha.aplicar(secao, aplicar) {
+                        falhas.push(format!("{} ({e})", linha.nome));
+                    }
+                }
+            }
+        }
+        self.erro = (!falhas.is_empty()).then(|| format!("Não deu para mudar: {}.", falhas.join("; ")));
+        self.verificar();
+    }
+
+    fn janela_tudo(&mut self, ui: &mut egui::Ui) {
+        let Some(aplicar) = self.tudo else { return };
+        let mut fechar = false;
+        let mut confirmar = false;
+        let resposta = egui::Modal::new(egui::Id::unique("ajustes-tudo"))
+            .frame(botoes::quadro_janela())
+            .show(ui.ctx(), |ui| {
+                ui.set_width(400.0);
+                botoes::titulo_janela(ui, if aplicar { "Aplicar tudo" } else { "Desfazer tudo" });
+                ui.add_space(6.0);
+                ui.label(if aplicar {
+                    "Liga todos os interruptores desta sessão, aplicando todas as mudanças de uma vez."
+                } else {
+                    "Desliga todos os interruptores desta sessão, voltando cada um ao padrão do Windows."
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new(
+                        "As listas (como o UAC e o Controle inteligente) não mudam. \
+                         Recomendo criar um ponto de restauração antes.",
+                    )
+                    .size(13.0)
+                    .color(tema::TEXTO_FRACO),
+                );
+                ui.add_space(14.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    confirmar = botoes::principal(ui, if aplicar { "Aplicar tudo" } else { "Desfazer tudo" }, true).clicked();
+                    ui.add_space(4.0);
+                    fechar = botoes::secundario(ui, "Voltar", true).clicked();
+                });
+            });
+        if resposta.should_close() {
+            fechar = true;
+        }
+        if confirmar {
+            self.mudar_tudo(aplicar);
+            fechar = true;
+        }
+        if fechar {
+            self.tudo = None;
+        }
     }
 
     /// Botões das sessões e o ponto de restauração.
@@ -101,6 +165,20 @@ impl TelaAjustes {
                     .clicked()
                 {
                     self.restauracao.criar(ui.ctx());
+                }
+                ui.add_space(6.0);
+                if botoes::secundario(ui, "Desfazer tudo", true)
+                    .on_hover_text("Volta todos os interruptores desta sessão ao padrão do Windows.")
+                    .clicked()
+                {
+                    self.tudo = Some(false);
+                }
+                ui.add_space(4.0);
+                if botoes::principal(ui, "Aplicar tudo", true)
+                    .on_hover_text("Liga todos os interruptores desta sessão.")
+                    .clicked()
+                {
+                    self.tudo = Some(true);
                 }
                 ui.add_space(6.0);
                 match situacao {
