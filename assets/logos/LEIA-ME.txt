@@ -10,3 +10,5 @@ Origem de cada arquivo (baixados em 10/12/2026):
 - operagx.png  Opera   - www.opera.com/gx (fundo branco removido)
 - winrar.png   win.rar GmbH - www.win-rar.com (fundo branco removido)
 - discord.svg  Discord - discord.com/branding (símbolo azul)
+- tiktok.png   TikTok  - www.tiktok.com (apple-touch-icon)
+- roblox.png   Roblox  - www.roblox.com (apple-touch-icon)

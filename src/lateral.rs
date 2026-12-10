@@ -72,6 +72,9 @@ pub fn mostrar(
         if aba(ui, atual, Secao::Configuracoes, *recolhida) {
             acao = Some(Acao::Ir(Secao::Configuracoes));
         }
+        ui.add_space(4.0);
+        // Redes do criador, logo acima de Configurações.
+        crate::criador::icones(ui, *recolhida);
     });
 
     acao

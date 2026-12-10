@@ -3,6 +3,7 @@
 
 mod botoes;
 mod cartoes;
+mod criador;
 mod dados;
 mod inicio;
 mod instalador;

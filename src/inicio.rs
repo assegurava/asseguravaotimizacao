@@ -24,6 +24,9 @@ pub fn mostrar(ui: &mut egui::Ui, programas: &mut BTreeSet<&'static str>) -> Opt
         ir = Some(Secao::Programas);
     }
 
+    ui.add_space(12.0);
+    crate::criador::faixa(ui);
+
     ui.add_space(18.0);
     cartoes::faixa_grupo(ui, "Áreas");
     ui.add_space(8.0);
