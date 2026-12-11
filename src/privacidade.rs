@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES, IA_WINDOWS],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES, IA_WINDOWS, IA_EDGE],
 };
 
 // ---------- Segurança ----------
@@ -972,3 +972,52 @@ macro_rules! politica_ia {
     };
 }
 use politica_ia;
+
+// ---------- IA do Edge ----------
+// Políticas do Edge, conferidas em learn.microsoft.com/deployedge. Qualquer
+// política faz o Edge mostrar "gerenciado pela sua organização".
+
+const EDGE: &str = r"SOFTWARE\Policies\Microsoft\Edge";
+
+/// Política do Edge que desliga um recurso com o valor `$desligado`.
+macro_rules! edge {
+    ($id:literal, $nome:literal, $descricao:literal, $aviso:expr, $valor:literal, $desligado:literal) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: $aviso,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, EDGE, $valor, Ausente, Numero($desligado))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        }
+    };
+}
+
+const IA_EDGE: Secao = Secao {
+    titulo: "IA do Edge",
+    filhas: &[],
+    linhas: &[
+        Linha {
+            id: "ia-edge-todos",
+            nome: "Desativar toda a IA do Edge",
+            descricao: "Aplica ou desfaz de uma vez todas as opções abaixo. Só faz diferença para quem usa o Microsoft Edge.",
+            aviso: Some("Com qualquer uma aplicada, o Edge mostra \"Seu navegador é gerenciado pela sua organização\". É só o aviso de que há regras; ninguém está controlando o navegador."),
+            controle: Controle::Todos,
+        },
+        edge!("edge-barra-lateral", "Desativar a barra lateral do Copilot", "Some a barra lateral do Edge, onde fica o Copilot.", None, "HubsSidebarEnabled", 0),
+        edge!("edge-icone-m365", "Esconder o ícone do Microsoft 365 Copilot", "Some o botão do Copilot Chat da barra de ferramentas.", Some("Vale para perfis de conta de trabalho ou escola."), "Microsoft365CopilotChatIconEnabled", 0),
+        edge!("edge-contexto", "Impedir o Copilot de ler a página", "O Copilot deixa de usar o conteúdo da página aberta.", None, "CopilotPageContext", 0),
+        edge!("edge-contexto-entra", "Impedir o Copilot de ler a página (conta de trabalho)", "O mesmo, para contas de trabalho ou escola, incluindo histórico e legendas de vídeos.", None, "EdgeEntraCopilotPageContext", 0),
+        edge!("edge-contexto-cdp", "Impedir o Copilot de ler a página (versão antiga)", "A política antiga do mesmo bloqueio.", Some("Só vale até o Edge 132; nas versões novas, a linha de cima substitui esta."), "CopilotCDPPageContext", 0),
+        edge!("edge-historico-copilot", "Não compartilhar o histórico com o Copilot", "O Copilot deixa de usar o seu histórico de navegação nas pesquisas.", None, "ShareBrowsingHistoryWithCopilotSearchAllowed", 0),
+        edge!("edge-historico-ia", "Desativar a pesquisa do histórico por IA", "A pesquisa do histórico volta a achar só palavras exatas.", None, "EdgeHistoryAISearchEnabled", 0),
+        edge!("edge-escrita", "Desativar a escrita com IA", "Some o \"escrever com IA\" nos campos de texto dos sites.", None, "ComposeInlineEnabled", 0),
+        edge!("edge-modelo-local", "Bloquear o modelo de IA local", "O Edge não baixa o modelo de IA no PC e apaga o que já baixou.", Some("Libera espaço em disco."), "GenAILocalFoundationalModelSettings", 1),
+        edge!("edge-apis", "Bloquear as APIs de IA para sites", "Os sites deixam de poder usar a IA embutida do Edge para resumir e escrever.", None, "BuiltInAIAPIsEnabled", 0),
+        edge!("edge-temas", "Desativar os temas gerados por IA", "Some a opção de criar temas do Edge com IA.", None, "AIGenThemesEnabled", 0),
+    ],
+};
