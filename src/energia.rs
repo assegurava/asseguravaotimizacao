@@ -14,8 +14,9 @@ use windows_sys::Win32::System::Power::{
 use windows_sys::core::GUID;
 
 use crate::otimizacao::{Controle, Dado, Linha, Raiz, Secao, Sessao, Unidade, par};
-use Unidade::{Milissegundos, Minutos};
+use Unidade::{Milissegundos, Minutos, Porcentagem};
 use Dado::Numero;
+use Dado::Ausente;
 use Raiz::Maquina;
 
 // ---------- planos de energia ----------
@@ -155,13 +156,14 @@ const SUB_SUSPENDER: u128 = 0x238c9fa8_0aad_41ed_83f4_97be242c8f20;
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Energia",
-    secoes: &[GERAL, TELA, DISCO, FUNDO, SEM_FIO, SUSPENDER, USB, BOTOES, PCIE],
+    secoes: &[GERAL, TELA, DISCO, FUNDO, SEM_FIO, SUSPENDER, USB, BOTOES, PCIE, PROCESSADOR, LIMITACAO, MULTIMIDIA, MENU],
 };
 
 const GERAL: Secao = Secao {
     titulo: "Geral",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "plano-energia",
         nome: "Plano de energia",
@@ -175,6 +177,7 @@ const TELA: Secao = Secao {
     titulo: "Tela",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "desligar-video",
         nome: "Desligar o vídeo após",
@@ -188,6 +191,7 @@ const DISCO: Secao = Secao {
     titulo: "Disco rígido",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "desligar-disco",
         nome: "Desligar o disco após",
@@ -205,6 +209,7 @@ const SUSPENDER: Secao = Secao {
         ("menu-hibernar", "hibernacao"),
     ],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "suspender-apos",
@@ -280,6 +285,7 @@ const FUNDO: Secao = Secao {
     titulo: "Fundo da área de trabalho",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "slides-papel-parede",
         nome: "Apresentação de slides do papel de parede",
@@ -297,6 +303,7 @@ const SEM_FIO: Secao = Secao {
     titulo: "Adaptador sem fio",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "economia-wifi",
         nome: "Modo de economia de energia",
@@ -314,6 +321,7 @@ const USB: Secao = Secao {
     titulo: "USB",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "usb-tempo-hub",
@@ -351,6 +359,7 @@ const BOTOES: Secao = Secao {
     titulo: "Botões de energia",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "botao-energia",
@@ -373,6 +382,7 @@ const PCIE: Secao = Secao {
     titulo: "PCI Express",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "pcie-aspm",
         nome: "Gerenciamento de energia do estado da conexão",
@@ -384,4 +394,259 @@ const PCIE: Secao = Secao {
             opcoes: &["Desligado", "Economia moderada", "Economia máxima"],
         },
     }],
+};
+
+// ---------- processador ----------
+
+const SUB_PROCESSADOR: u128 = 0x54533251_82be_4824_96c1_47b60b740d00;
+
+/// O cadeado das opções avançadas vale só enquanto o app está aberto:
+/// ao abrir de novo, elas voltam a ficar travadas.
+static DESTRAVADO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn destravado() -> bool {
+    DESTRAVADO.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn destravar(sim: bool) -> std::io::Result<()> {
+    DESTRAVADO.store(sim, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
+/// Linha de porcentagem do processador.
+macro_rules! porcentagem {
+    ($id:literal, $nome:literal, $descricao:literal, $ajuste:literal) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: None,
+            controle: Controle::Tempo { subgrupo: SUB_PROCESSADOR, ajuste: $ajuste, unidade: Porcentagem },
+        }
+    };
+}
+
+/// Linha de lista do processador.
+macro_rules! lista_processador {
+    ($id:literal, $nome:literal, $descricao:literal, $ajuste:literal, $opcoes:expr) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: None,
+            controle: Controle::Indice { subgrupo: SUB_PROCESSADOR, ajuste: $ajuste, opcoes: $opcoes },
+        }
+    };
+}
+
+const POLITICAS: &[&str] = &["Ideal", "Único", "Foguete", "Ideal agressivo"];
+
+const PROCESSADOR: Secao = Secao {
+    titulo: "Processador",
+    filhas: &[
+        ("resfriamento", "avancadas"),
+        ("boost", "avancadas"),
+        ("politica-aumento", "avancadas"),
+        ("politica-diminuicao", "avancadas"),
+        ("nucleos-min", "avancadas"),
+        ("nucleos-max", "avancadas"),
+        ("epp", "avancadas"),
+        ("limite-aumento", "avancadas"),
+        ("limite-diminuicao", "avancadas"),
+    ],
+    requisito: None,
+    destravam: &["avancadas"],
+    linhas: &[
+        porcentagem!(
+            "estado-minimo",
+            "Estado mínimo do processador",
+            "Velocidade mais baixa que o processador pode usar, em % da máxima.",
+            0x893dee8e_2bef_41e0_89c6_b55d0929964c
+        ),
+        porcentagem!(
+            "estado-maximo",
+            "Estado máximo do processador",
+            "Velocidade mais alta que o processador pode usar. Abaixo de 100%, o boost fica desligado.",
+            0xbc5038f7_23e0_4960_96da_33abaf5935ec
+        ),
+        Linha {
+            id: "avancadas",
+            nome: "Destravar as opções avançadas",
+            descricao: "Opções que o Windows esconde. Ficam travadas até você destravar.",
+            aviso: Some("Um valor errado pode deixar o PC lento ou mais quente."),
+            controle: Controle::Funcao {
+                ler: destravado,
+                aplicar: destravar,
+                confirmar: Some(
+                    "Estas opções são escondidas pelo Windows. Um valor errado pode deixar o PC lento ou mais quente. Quer destravar?",
+                ),
+            },
+        },
+        lista_processador!(
+            "resfriamento",
+            "Política de resfriamento",
+            "Ativo: acelera as ventoinhas antes de reduzir a velocidade. Passivo: reduz a velocidade antes.",
+            0x94d3a615_a899_4ac5_ae2b_e4d8f634367f,
+            &["Passivo", "Ativo"]
+        ),
+        lista_processador!(
+            "boost",
+            "Modo de boost",
+            "Quanto o processador passa da velocidade base quando precisa.",
+            0xbe337238_0d82_4146_a960_4f3749d470c7,
+            &[
+                "Desativado",
+                "Ativado",
+                "Agressivo",
+                "Ativado (eficiente)",
+                "Agressivo (eficiente)",
+                "Agressivo garantido",
+                "Agressivo e eficiente garantido",
+            ]
+        ),
+        lista_processador!(
+            "politica-aumento",
+            "Política de aumento de desempenho",
+            "Como a velocidade sobe quando o uso aumenta. Foguete vai direto ao máximo.",
+            0x465e1f50_b610_473a_ab58_00d1077dc418,
+            POLITICAS
+        ),
+        lista_processador!(
+            "politica-diminuicao",
+            "Política de diminuição de desempenho",
+            "Como a velocidade cai quando o uso diminui. Foguete vai direto ao mínimo.",
+            0x40fbefc7_2e9d_4d25_a185_0cfd8574bac6,
+            &["Ideal", "Único", "Foguete"]
+        ),
+        porcentagem!(
+            "nucleos-min",
+            "Núcleos estacionados: mínimo",
+            "Parte dos núcleos que fica sempre acordada. 100% = nenhum núcleo é estacionado.",
+            0x0cc5b647_c1df_4637_891a_dec35c318583
+        ),
+        porcentagem!(
+            "nucleos-max",
+            "Núcleos estacionados: máximo",
+            "Parte dos núcleos que pode ficar acordada ao mesmo tempo.",
+            0xea062031_0e34_4ff1_9b6d_eb1059334028
+        ),
+        porcentagem!(
+            "epp",
+            "Preferência de desempenho (EPP)",
+            "0% = desempenho máximo; 100% = economia máxima de energia.",
+            0x36687f9e_e3a5_4dbf_b1dc_15eb381c6863
+        ),
+        porcentagem!(
+            "limite-aumento",
+            "Limite de aumento de desempenho",
+            "Uso a partir do qual o Windows sobe a velocidade.",
+            0x06cadf0e_64ed_448a_8927_ce7bf90eb35d
+        ),
+        porcentagem!(
+            "limite-diminuicao",
+            "Limite de diminuição de desempenho",
+            "Uso abaixo do qual o Windows baixa a velocidade.",
+            0x12a0ab44_fe28_4fa9_b3bd_4b64f44960a6
+        ),
+    ],
+};
+
+const LIMITACAO: Secao = Secao {
+    titulo: "Limitação de energia",
+    filhas: &[],
+    requisito: None,
+    destravam: &[],
+    linhas: &[Linha {
+        id: "power-throttling",
+        nome: "Desativar a limitação de energia",
+        descricao: "O Windows para de reduzir a velocidade dos programas em segundo plano para economizar energia.",
+        aviso: Some("Em notebook, a bateria pode durar um pouco menos."),
+        controle: Controle::Interruptor {
+            pares: &[par(Maquina, r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", Ausente, Numero(1))],
+            ausente_ligado: true,
+            aplicar_liga: false,
+            confirmar: None,
+        },
+    }],
+};
+
+// ---------- multimídia e menu Iniciar ----------
+
+const SUB_MULTIMIDIA: u128 = 0x9596fb26_9850_41fd_ac3e_f7c3c00afd4b;
+
+const MULTIMIDIA: Secao = Secao {
+    titulo: "Multimídia",
+    filhas: &[],
+    requisito: None,
+    destravam: &[],
+    linhas: &[
+        Linha {
+            id: "compartilhar-midia",
+            nome: "Ao compartilhar mídia",
+            descricao: "O que acontece com o PC parado enquanto outro aparelho usa músicas ou vídeos dele.",
+            aviso: None,
+            controle: Controle::Indice {
+                subgrupo: SUB_MULTIMIDIA,
+                ajuste: 0x03680956_93bc_4294_bba6_4e0f09bb717f,
+                opcoes: &["Permitir suspender", "Impedir a suspensão", "Permitir o modo ausente"],
+            },
+        },
+        Linha {
+            id: "qualidade-video",
+            nome: "Tendência de qualidade da reprodução de vídeo",
+            descricao: "Se a reprodução de vídeo puxa para economia de energia ou para desempenho.",
+            aviso: None,
+            controle: Controle::Indice {
+                subgrupo: SUB_MULTIMIDIA,
+                ajuste: 0x10778347_1370_4ee0_8bbd_33bdacaade49,
+                opcoes: &["Economia de energia", "Desempenho"],
+            },
+        },
+        Linha {
+            id: "reproduzir-video",
+            nome: "Ao reproduzir vídeo",
+            descricao: "Equilíbrio entre qualidade da imagem e gasto de energia nos vídeos.",
+            aviso: None,
+            controle: Controle::Indice {
+                subgrupo: SUB_MULTIMIDIA,
+                ajuste: 0x34c7b99f_9a6d_4b3c_8dc7_b6693b78cef4,
+                opcoes: &["Melhor qualidade", "Equilibrado", "Economia de energia"],
+            },
+        },
+    ],
+};
+
+const MENU_ENERGIA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings";
+
+const MENU: Secao = Secao {
+    titulo: "Menu Iniciar",
+    filhas: &[],
+    requisito: None,
+    destravam: &[],
+    linhas: &[
+        Linha {
+            id: "menu-bloquear",
+            nome: "Esconder \"Bloquear\" do menu de energia",
+            descricao: "Tira a opção Bloquear do botão de energia do Iniciar. Win + L continua funcionando.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, MENU_ENERGIA, "ShowLockOption", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "menu-suspender",
+            nome: "Esconder \"Suspender\" do menu de energia",
+            descricao: "Tira a opção Suspender do botão de energia do Iniciar.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, MENU_ENERGIA, "ShowSleepOption", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
 };

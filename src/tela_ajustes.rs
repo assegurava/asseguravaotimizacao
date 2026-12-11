@@ -14,6 +14,7 @@ const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO];
 /// Passos das setas, em minutos (0 = nunca) e em milissegundos.
 const PASSOS_MINUTOS: &[u32] = &[0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300];
 const PASSOS_MS: &[u32] = &[0, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+const PASSOS_PORCENTAGEM: &[u32] = &[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const LARGURA_CONTROLE: f32 = 250.0;
 
 /// Mudança que espera a pessoa confirmar numa janela.
@@ -30,6 +31,8 @@ struct Pedido {
 struct Lugar {
     pai: Option<bool>,
     travada: bool,
+    /// Travada por um cadeado (não por uma mudança aplicada no pai).
+    cadeado: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -113,15 +116,18 @@ impl TelaAjustes {
                             }
                             let filhas = secao.filhas_de(id);
                             let pai = (!filhas.is_empty()).then_some(!self.fechadas.contains(id));
-                            self.linha(ui, s, l, Lugar { pai, travada: false });
+                            self.linha(ui, s, l, Lugar { pai, travada: false, cadeado: false });
                             ui.add_space(6.0);
                             if pai == Some(true) {
                                 // Com a mudança do pai aplicada, as de dentro não valem.
-                                let travada = self.estados.get(id) == Some(&Estado::Interruptor(true));
+                                let aplicado = self.estados.get(id) == Some(&Estado::Interruptor(true));
+                                // Cadeado: travadas até destravar. Nas outras, travadas com o pai aplicado.
+                                let cadeado = secao.destravam.contains(&id);
+                                let travada = aplicado != cadeado;
                                 for f in filhas {
                                     ui.horizontal(|ui| {
                                         ui.add_space(28.0);
-                                        ui.vertical(|ui| self.linha(ui, s, f, Lugar { pai: None, travada }));
+                                        ui.vertical(|ui| self.linha(ui, s, f, Lugar { pai: None, travada, cadeado }));
                                     });
                                     ui.add_space(6.0);
                                 }
@@ -385,7 +391,11 @@ impl TelaAjustes {
                             (_, Some(Estado::Interruptor(aplicado))) => {
                                 let clique = interruptor(ui, aplicado);
                                 let clique = if lugar.travada {
-                                    clique.on_disabled_hover_text("Volte a opção de cima ao padrão para usar esta.")
+                                    clique.on_disabled_hover_text(if lugar.cadeado {
+                                        "Destrave as opções avançadas acima para mudar esta."
+                                    } else {
+                                        "Volte a opção de cima ao padrão para usar esta."
+                                    })
                                 } else {
                                     clique
                                 };
@@ -542,7 +552,11 @@ fn interruptor(ui: &mut egui::Ui, ligado: bool) -> egui::Response {
 /// Número com uma seta de cada lado. Devolve o novo valor quando uma seta é
 /// clicada. Desenhado da direita para a esquerda.
 fn setas(ui: &mut egui::Ui, numero: u32, unidade: Unidade) -> Option<u32> {
-    let passos = if unidade == Unidade::Minutos { PASSOS_MINUTOS } else { PASSOS_MS };
+    let passos = match unidade {
+        Unidade::Minutos => PASSOS_MINUTOS,
+        Unidade::Milissegundos => PASSOS_MS,
+        Unidade::Porcentagem => PASSOS_PORCENTAGEM,
+    };
     let mais = passos.iter().copied().find(|&p| p > numero);
     let menos = passos.iter().rev().copied().find(|&p| p < numero);
     let mut novo = None;
@@ -551,6 +565,7 @@ fn setas(ui: &mut egui::Ui, numero: u32, unidade: Unidade) -> Option<u32> {
     }
     let texto = match numero {
         m if unidade == Unidade::Milissegundos => format!("{m} ms"),
+        m if unidade == Unidade::Porcentagem => format!("{m}%"),
         0 => "Nunca".to_owned(),
         m if m % 60 == 0 => format!("{} h", m / 60),
         m if m > 60 => format!("{} h {} min", m / 60, m % 60),

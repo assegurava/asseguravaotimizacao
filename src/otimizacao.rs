@@ -96,6 +96,7 @@ pub enum Unidade {
     /// Gravado em segundos; na tela, minutos (0 = nunca).
     Minutos,
     Milissegundos,
+    Porcentagem,
 }
 
 pub struct Linha {
@@ -117,6 +118,9 @@ pub struct Secao {
     /// Se a seção depende de um programa: (está instalado?, aviso quando não está).
     /// Sem ele, a seção aparece apagada e o "Aplicar tudo" pula ela.
     pub requisito: Option<(fn() -> bool, &'static str)>,
+    /// Linhas que funcionam como cadeado: as de dentro ficam travadas enquanto
+    /// a linha NÃO está aplicada (ao contrário das outras linhas com filhas).
+    pub destravam: &'static [&'static str],
 }
 
 impl Secao {

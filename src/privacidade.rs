@@ -43,6 +43,7 @@ const SEGURANCA: Secao = Secao {
     titulo: "Segurança",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "uac",
@@ -266,6 +267,7 @@ const CONTEUDO: Secao = Secao {
     titulo: "Conteúdo e publicidade",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "conteudo-todos",
@@ -291,6 +293,7 @@ const FALA: Secao = Secao {
     titulo: "Fala",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "fala-online",
         nome: "Desativar o reconhecimento de fala online",
@@ -339,6 +342,7 @@ const ESCRITA: Secao = Secao {
     titulo: "Escrita e digitação",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[Linha {
         id: "dicionario-pessoal",
         nome: "Desativar o dicionário personalizado",
@@ -366,6 +370,7 @@ const TELA_BLOQUEIO: Secao = Secao {
     titulo: "Tela de bloqueio",
     filhas: &[("destaques-bloqueio", "bloqueio-pc"), ("curiosidades-bloqueio", "bloqueio-pc")],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "bloqueio-pc",
@@ -421,6 +426,7 @@ const GERAL: Secao = Secao {
     titulo: "Geral",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "id-publicidade",
@@ -516,6 +522,7 @@ const DIAGNOSTICO: Secao = Secao {
     titulo: "Diagnóstico e comentários",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "dados-diagnostico",
@@ -606,6 +613,7 @@ const PESQUISA: Secao = Secao {
     titulo: "Pesquisa",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "pesquisa-internet",
@@ -709,6 +717,7 @@ const PERMISSOES: Secao = Secao {
     titulo: "Permissões dos apps",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         permissao!(
             "localizacao",
@@ -777,6 +786,7 @@ const IA_WINDOWS: Secao = Secao {
     titulo: "IA do Windows",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "ia-windows-todos",
@@ -1011,6 +1021,7 @@ const IA_EDGE: Secao = Secao {
     titulo: "IA do Edge",
     filhas: &[],
     requisito: None,
+    destravam: &[],
     linhas: &[
         Linha {
             id: "ia-edge-todos",
@@ -1060,6 +1071,7 @@ const IA_OFFICE: Secao = Secao {
     titulo: "IA do Office",
     filhas: &[],
     requisito: Some((office_instalado, "Office não instalado: estas opções não fazem diferença neste PC.")),
+    destravam: &[],
     linhas: &[
         Linha {
             id: "office-analisar",
