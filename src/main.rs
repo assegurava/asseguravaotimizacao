@@ -6,6 +6,7 @@ mod botoes;
 mod cartoes;
 mod criador;
 mod dados;
+mod energia;
 mod inicio;
 mod instalador;
 mod janela;

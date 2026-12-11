@@ -7,9 +7,12 @@ use eframe::egui::{self, Color32, Sense, Stroke, pos2, vec2};
 
 use crate::ajustes::{Ponto, Restauracao};
 use crate::otimizacao::{self, Controle, Estado, Sessao};
-use crate::{botoes, cartoes, privacidade, tema};
+use crate::{botoes, cartoes, energia, privacidade, tema};
 
-const SESSOES: &[&Sessao] = &[&privacidade::SESSAO];
+const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO];
+
+/// Passos das setas dos tempos, em minutos (0 = nunca).
+const PASSOS: &[u32] = &[0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300];
 const LARGURA_CONTROLE: f32 = 250.0;
 
 /// Mudança que espera a pessoa confirmar numa janela.
@@ -32,6 +35,7 @@ struct Lugar {
 enum Acao {
     Interruptor(bool),
     Escolher(usize),
+    Minutos(u32),
 }
 
 #[derive(Default)]
@@ -46,6 +50,8 @@ pub struct TelaAjustes {
     fechadas: HashSet<&'static str>,
     /// Janela "aplicar tudo" (`true`) ou "desfazer tudo" (`false`) aberta.
     tudo: Option<bool>,
+    /// Nomes das listas montadas na hora (ex.: planos de energia).
+    nomes: HashMap<&'static str, Vec<String>>,
     restauracao: Restauracao,
 }
 
@@ -53,6 +59,14 @@ impl TelaAjustes {
     /// Lê o registro de novo. Rápido; é chamado ao entrar na aba e ao voltar o foco.
     pub fn verificar(&mut self) {
         self.estados = otimizacao::ler_sessao(SESSOES[self.sessao]);
+        self.nomes.clear();
+        for secao in SESSOES[self.sessao].secoes {
+            for linha in secao.linhas {
+                if let Controle::Escolha { nomes, .. } = &linha.controle {
+                    self.nomes.insert(linha.id, nomes());
+                }
+            }
+        }
     }
 
     pub fn mostrar(&mut self, ui: &mut egui::Ui) {
@@ -133,7 +147,7 @@ impl TelaAjustes {
             for linha in secao.linhas {
                 // As que pedem confirmação ficam de fora: são as que tiram
                 // alguma proteção, e cada uma precisa ser escolhida de propósito.
-                if let Controle::Interruptor { confirmar: None, .. } = linha.controle {
+                if let Controle::Interruptor { confirmar: None, .. } | Controle::Funcao { confirmar: None, .. } = linha.controle {
                     if let Err(e) = linha.aplicar(secao, aplicar) {
                         falhas.push(format!("{} ({e})", linha.nome));
                     }
@@ -325,6 +339,26 @@ impl TelaAjustes {
                                     acao = Some(Acao::Escolher(escolha));
                                 }
                             }
+                            (Controle::Escolha { .. }, Some(Estado::Lista(atual))) => {
+                                let nomes = self.nomes.get(linha.id).map(Vec::as_slice).unwrap_or_default();
+                                let mut escolha = atual;
+                                egui::ComboBox::from_id_salt(("lista", linha.id))
+                                    .width(220.0)
+                                    .selected_text(nomes.get(atual).map_or("", String::as_str))
+                                    .show_ui(ui, |ui| {
+                                        for (n, nome) in nomes.iter().enumerate() {
+                                            ui.selectable_value(&mut escolha, n, nome);
+                                        }
+                                    });
+                                if escolha != atual {
+                                    acao = Some(Acao::Escolher(escolha));
+                                }
+                            }
+                            (Controle::Tempo { .. }, Some(Estado::Numero(minutos))) => {
+                                if let Some(novo) = setas(ui, minutos) {
+                                    acao = Some(Acao::Minutos(novo));
+                                }
+                            }
                             (Controle::Abrir { texto, endereco }, _) => {
                                 if botoes::secundario(ui, texto, true)
                                     .on_hover_text("Abre a página no app Configurações do Windows.")
@@ -368,6 +402,7 @@ impl TelaAjustes {
             // Algumas mudanças pedem confirmação antes.
             let texto = match (&linha.controle, acao) {
                 (Controle::Interruptor { confirmar: Some(t), .. }, Acao::Interruptor(true)) => Some(*t),
+                (Controle::Funcao { confirmar: Some(t), .. }, Acao::Interruptor(true)) => Some(*t),
                 (Controle::Lista { opcoes, .. }, Acao::Escolher(n)) => opcoes[n].confirmar,
                 _ => None,
             };
@@ -384,6 +419,7 @@ impl TelaAjustes {
         let resultado = match acao {
             Acao::Interruptor(aplicar) => linha.aplicar(secao, aplicar),
             Acao::Escolher(n) => linha.escolher(n),
+            Acao::Minutos(m) => linha.gravar_minutos(m),
         };
         self.erro = resultado.err().map(|e| {
             let dica = if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -486,4 +522,29 @@ fn interruptor(ui: &mut egui::Ui, ligado: bool) -> egui::Response {
     let bolinha = if resposta.hovered() { Color32::WHITE } else { tema::TEXTO };
     pintor.circle(pos2(x, area.center().y), raio - 5.0, bolinha, Stroke::new(2.0, tema::CONTORNO));
     resposta
+}
+
+/// Tempo com uma seta de cada lado. Devolve o novo valor quando uma seta é
+/// clicada. Desenhado da direita para a esquerda.
+fn setas(ui: &mut egui::Ui, minutos: u32) -> Option<u32> {
+    let mais = PASSOS.iter().copied().find(|&p| p > minutos);
+    let menos = PASSOS.iter().rev().copied().find(|&p| p < minutos);
+    let mut novo = None;
+    if ui.add_enabled(mais.is_some(), egui::Button::new("▶").min_size(vec2(28.0, 28.0))).clicked() {
+        novo = mais;
+    }
+    let texto = match minutos {
+        0 => "Nunca".to_owned(),
+        m if m % 60 == 0 => format!("{} h", m / 60),
+        m if m > 60 => format!("{} h {} min", m / 60, m % 60),
+        m => format!("{m} min"),
+    };
+    ui.add_sized(
+        vec2(96.0, 28.0),
+        egui::Label::new(egui::RichText::new(texto).font(egui::FontId::new(14.0, tema::fonte_titulo())).color(tema::TEXTO)),
+    );
+    if ui.add_enabled(menos.is_some(), egui::Button::new("◀").min_size(vec2(28.0, 28.0))).clicked() {
+        novo = menos;
+    }
+    novo
 }

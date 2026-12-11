@@ -70,6 +70,21 @@ pub enum Controle {
     /// Botão que abre uma página do app Configurações do Windows
     /// (endereço "ms-settings:..."). Não grava nada.
     Abrir { texto: &'static str, endereco: &'static str },
+    /// Interruptor que lê e grava por funções próprias (ex.: hibernação, pelo
+    /// `powercfg`). `ler` diz se a mudança está aplicada.
+    Funcao {
+        ler: fn() -> bool,
+        aplicar: fn(bool) -> std::io::Result<()>,
+        confirmar: Option<&'static str>,
+    },
+    /// Lista montada na hora (ex.: os planos de energia do PC).
+    Escolha {
+        nomes: fn() -> Vec<String>,
+        atual: fn() -> Option<usize>,
+        escolher: fn(usize) -> std::io::Result<()>,
+    },
+    /// Tempo em minutos de um ajuste do plano de energia ativo (0 = nunca).
+    Tempo { subgrupo: u128, ajuste: u128 },
 }
 
 pub struct Linha {
@@ -119,6 +134,8 @@ pub enum Estado {
     /// `true`: a mudança está aplicada.
     Interruptor(bool),
     Lista(usize),
+    /// Tempo em minutos.
+    Numero(u32),
     /// Linha sem estado, como um botão.
     Nenhum,
 }
@@ -191,9 +208,14 @@ impl Linha {
                 Estado::Lista(escolhida.unwrap_or(*padrao))
             }
             Controle::Abrir { .. } => Estado::Nenhum,
+            Controle::Funcao { ler, .. } => Estado::Interruptor(ler()),
+            Controle::Escolha { atual, .. } => atual().map_or(Estado::Nenhum, Estado::Lista),
+            Controle::Tempo { subgrupo, ajuste } => {
+                crate::energia::ler_ajuste(*subgrupo, *ajuste).map_or(Estado::Nenhum, |s| Estado::Numero(s / 60))
+            }
             // "Todos" fica aplicado só quando todas as outras estão aplicadas.
             Controle::Todos => Estado::Interruptor(secao.linhas.iter().all(|l| match &l.controle {
-                Controle::Interruptor { .. } => l.ler(secao) == Estado::Interruptor(true),
+                Controle::Interruptor { .. } | Controle::Funcao { .. } => l.ler(secao) == Estado::Interruptor(true),
                 _ => true,
             })),
         }
@@ -204,19 +226,23 @@ impl Linha {
     pub fn aplicar(&self, secao: &Secao, aplicar: bool) -> std::io::Result<()> {
         match &self.controle {
             Controle::Interruptor { pares, aplicar_liga, .. } => gravar_pares(pares, aplicar == *aplicar_liga),
+            Controle::Funcao { aplicar: f, .. } => f(aplicar),
             Controle::Todos => {
                 for linha in secao.linhas {
-                    if let Controle::Interruptor { .. } = &linha.controle {
+                    if let Controle::Interruptor { .. } | Controle::Funcao { .. } = &linha.controle {
                         linha.aplicar(secao, aplicar)?;
                     }
                 }
                 Ok(())
             }
-            Controle::Lista { .. } | Controle::Abrir { .. } => Ok(()),
+            _ => Ok(()),
         }
     }
 
     pub fn escolher(&self, indice: usize) -> std::io::Result<()> {
+        if let Controle::Escolha { escolher, .. } = &self.controle {
+            return escolher(indice);
+        }
         if let Controle::Lista { opcoes, .. } = &self.controle {
             if let Some(opcao) = opcoes.get(indice) {
                 for v in opcao.valores {
@@ -271,4 +297,14 @@ pub const fn par(raiz: Raiz, chave: &'static str, nome: &'static str, ligado: Da
 
 pub const fn valor(raiz: Raiz, chave: &'static str, nome: &'static str, dado: Dado) -> Valor {
     Valor { raiz, chave, nome, dado }
+}
+
+impl Linha {
+    /// Grava um tempo em minutos (0 = nunca).
+    pub fn gravar_minutos(&self, minutos: u32) -> std::io::Result<()> {
+        match &self.controle {
+            Controle::Tempo { subgrupo, ajuste } => crate::energia::gravar_ajuste(*subgrupo, *ajuste, minutos * 60),
+            _ => Ok(()),
+        }
+    }
 }
