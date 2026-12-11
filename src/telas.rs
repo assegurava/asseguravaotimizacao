@@ -6,6 +6,7 @@ use eframe::egui;
 
 use crate::instalador::{Estado, Instalador, Winget};
 use crate::tela_ajustes::TelaAjustes;
+use crate::tela_hardware::TelaHardware;
 use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, seletor_cor, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -16,17 +17,19 @@ pub enum Secao {
     Ajustes,
     Limpeza,
     Inicializacao,
+    Hardware,
     Configuracoes,
 }
 
 impl Secao {
     /// Itens do topo da barra lateral. Configurações fica no rodapé.
-    pub const PRINCIPAIS: [Secao; 5] = [
+    pub const PRINCIPAIS: [Secao; 6] = [
         Secao::Inicio,
         Secao::Programas,
         Secao::Ajustes,
         Secao::Limpeza,
         Secao::Inicializacao,
+        Secao::Hardware,
     ];
 
     pub fn icone(self) -> egui::ImageSource<'static> {
@@ -36,6 +39,7 @@ impl Secao {
             Secao::Ajustes => egui::include_image!("../assets/icones/options.svg"),
             Secao::Limpeza => egui::include_image!("../assets/icones/paint_brush.svg"),
             Secao::Inicializacao => egui::include_image!("../assets/icones/gauge.svg"),
+            Secao::Hardware => egui::include_image!("../assets/icones/chip.svg"),
             Secao::Configuracoes => egui::include_image!("../assets/icones/settings.svg"),
         }
     }
@@ -47,6 +51,7 @@ impl Secao {
             Secao::Ajustes => "Ajustes",
             Secao::Limpeza => "Limpeza",
             Secao::Inicializacao => "Inicialização",
+            Secao::Hardware => "Meu PC",
             Secao::Configuracoes => "Configurações",
         }
     }
@@ -58,6 +63,7 @@ impl Secao {
             Secao::Ajustes => "Escolha as mudanças no Windows.",
             Secao::Limpeza => "Escolha o que analisar para liberar espaço.",
             Secao::Inicializacao => "Programas que abrem junto com o Windows.",
+            Secao::Hardware => "As peças do computador e como estão agora.",
             Secao::Configuracoes => "Preferências do aplicativo.",
         }
     }
@@ -76,6 +82,7 @@ pub struct App {
     /// Se a janela "Antes de instalar" está aberta.
     confirmar_instalacao: bool,
     tela_ajustes: TelaAjustes,
+    tela_hardware: TelaHardware,
     /// Se a janela estava em foco no quadro anterior.
     tinha_foco: bool,
     /// Cor de destaque em edição. Guardada em HSV para não perder o tom
@@ -86,6 +93,7 @@ pub struct App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.conferir_ao_voltar_foco(ui.ctx());
+        self.tela_hardware.ativar(self.secao == Secao::Hardware, ui.ctx());
         let fundo = egui::Frame::new().fill(self.cor_fundo());
         egui::CentralPanel::default().frame(fundo).show(ui, |ui| self.moldura(ui));
     }
@@ -107,6 +115,7 @@ impl App {
             instalador: Instalador::novo(ctx),
             confirmar_instalacao: false,
             tela_ajustes: TelaAjustes::default(),
+            tela_hardware: TelaHardware::default(),
             tinha_foco: true,
             cor_tema: tema::destaque().into(),
         }
@@ -223,6 +232,7 @@ impl App {
                         ui.add_space(20.0);
                         ui.vertical_centered(|ui| ui.weak("A lista aparecerá aqui."));
                     }
+                    Secao::Hardware => self.tela_hardware.mostrar(ui),
                     Secao::Configuracoes => {
                         cartoes::faixa_grupo(ui, "Cor do tema");
                         ui.add_space(10.0);
@@ -384,7 +394,7 @@ impl App {
         match self.secao {
             Secao::Programas => Some(("Instalar", &mut self.programas)),
             Secao::Limpeza => Some(("Analisar", &mut self.limpeza)),
-            Secao::Inicio | Secao::Ajustes | Secao::Inicializacao | Secao::Configuracoes => None,
+            Secao::Inicio | Secao::Ajustes | Secao::Inicializacao | Secao::Hardware | Secao::Configuracoes => None,
         }
     }
 }

@@ -7,6 +7,7 @@ mod cartoes;
 mod criador;
 mod dados;
 mod energia;
+mod hardware;
 mod inicio;
 mod instalador;
 mod janela;
@@ -16,6 +17,7 @@ mod otimizacao;
 mod privacidade;
 mod seletor_cor;
 mod tela_ajustes;
+mod tela_hardware;
 mod telas;
 mod tema;
 

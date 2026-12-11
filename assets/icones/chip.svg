@@ -1,0 +1,15 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g stroke="#9AA3B5" stroke-width="2" stroke-linecap="round">
+<path d="M11 3v4M16 3v4M21 3v4M11 25v4M16 25v4M21 25v4M3 11h4M3 16h4M3 21h4M25 11h4M25 16h4M25 21h4"/>
+</g>
+<rect x="6" y="6" width="20" height="20" rx="3" fill="url(#chip_fundo)"/>
+<rect x="11" y="11" width="10" height="10" rx="1.5" fill="url(#chip_centro)"/>
+<defs>
+<linearGradient id="chip_fundo" x1="6" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+<stop stop-color="#4A5468"/><stop offset="1" stop-color="#262B36"/>
+</linearGradient>
+<linearGradient id="chip_centro" x1="11" y1="11" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+<stop stop-color="#5FD0FF"/><stop offset="1" stop-color="#2F8CFF"/>
+</linearGradient>
+</defs>
+</svg>

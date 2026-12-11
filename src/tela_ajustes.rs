@@ -509,7 +509,7 @@ fn abrir_configuracoes(endereco: &str) {
 }
 
 /// Setinha que abre e fecha as linhas de dentro.
-fn seta(ui: &mut egui::Ui, aberta: bool) -> egui::Response {
+pub fn seta(ui: &mut egui::Ui, aberta: bool) -> egui::Response {
     let (area, resposta) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
     let resposta = resposta
         .on_hover_cursor(egui::CursorIcon::PointingHand)
