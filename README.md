@@ -82,3 +82,8 @@ Código sob a [licença MIT](LICENSE).
 Os nomes e logotipos dos programas em `assets/logos` pertencem às respectivas empresas, aparecem só para identificar cada programa e **não** estão sob a licença MIT. Este projeto não tem ligação com essas empresas.
 
 > Use por sua conta e risco: o app muda configurações do Windows. Tudo pode ser desfeito pelo próprio app ou pelo ponto de restauração.
+
+## 💜 Créditos
+
+Criado por [assegurava](https://github.com/assegurava).
+Desenvolvido com a ajuda do [Claude](https://claude.com/claude-code), da Anthropic.
