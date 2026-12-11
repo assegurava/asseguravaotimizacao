@@ -38,9 +38,12 @@ pub fn grupos_com_situacao(
         ui.add_space(8.0);
         let ver = |item: &Item| (marcados.contains(item.id), situacao(item));
         if let Some(n) = grade(ui, grupo.itens, ver) {
-            let id = grupo.itens[n].id;
-            if !marcados.remove(id) {
-                marcados.insert(id);
+            let item = &grupo.itens[n];
+            if let Some(site) = item.site {
+                // O Explorador abre no navegador padrão, sem os direitos de administrador do app.
+                let _ = std::process::Command::new("explorer.exe").arg(site).spawn();
+            } else if !marcados.remove(item.id) {
+                marcados.insert(item.id);
             }
         }
     }

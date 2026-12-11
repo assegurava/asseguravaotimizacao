@@ -12,3 +12,11 @@ Origem de cada arquivo (baixados em 10/12/2026):
 - discord.svg  Discord - discord.com/branding (símbolo azul)
 - tiktok.png   TikTok  - www.tiktok.com (apple-touch-icon)
 - roblox.png   Roblox  - www.roblox.com (apple-touch-icon)
+
+Ícones tirados dos próprios programas instalados (11/12/2026):
+- steam.png         Valve       - ícone do steam.exe
+- epicgames.png     Epic Games  - ícone do EpicGamesLauncher.exe
+- parsec.png        Parsec      - ícone do parsecd.exe
+- windhawk.png      Ramen Software - ícone do windhawk.exe
+- tiktokstudio.png  TikTok      - ícone do TikTok LIVE Studio Launcher.exe
+- 7zip.png          Igor Pavlov - www.7-zip.org/7ziplogo.png (baixado em 11/12/2026)

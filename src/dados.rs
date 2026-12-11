@@ -24,6 +24,9 @@ pub struct Item {
     pub logo: Option<Logo>,
     /// ID do programa no winget (confira com `winget show --id ... --exact`).
     pub winget: Option<&'static str>,
+    /// Página oficial de download, para programas que o winget não tem.
+    /// Clicar no cartão abre a página em vez de marcar.
+    pub site: Option<&'static str>,
 }
 
 /// Imagem embutida no app: o nome usado pelo egui e os bytes do arquivo.
@@ -72,7 +75,18 @@ const fn programa_item(
     etiqueta: &'static str,
     logo: Option<Logo>,
 ) -> Item {
-    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo, winget: Some(winget) }
+    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo, winget: Some(winget), site: None }
+}
+
+/// Programa que não está no winget: o cartão abre o site oficial.
+const fn site_item(
+    id: &'static str,
+    site: &'static str,
+    nome: &'static str,
+    descricao: &'static str,
+    logo: Option<Logo>,
+) -> Item {
+    Item { id, nome, descricao, etiqueta: "Abrir site", tom: Tom::Neutro, logo, winget: None, site: Some(site) }
 }
 
 pub struct Grupo {
@@ -87,7 +101,7 @@ const fn item(
     descricao: &'static str,
     etiqueta: &'static str,
 ) -> Item {
-    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo: None, winget: None }
+    Item { id, nome, descricao, etiqueta, tom: Tom::Neutro, logo: None, winget: None, site: None }
 }
 
 pub const PROGRAMAS: &[Grupo] = &[
@@ -102,18 +116,35 @@ pub const PROGRAMAS: &[Grupo] = &[
     },
     Grupo {
         titulo: "Compactador",
-        itens: &[programa_item(
-            "winrar",
-            "RARLab.WinRAR",
-            "WinRAR",
-            "Abre e cria .rar e .zip. Pago, com período de teste.",
-            "Compactador",
-            logo!("winrar.png"),
-        )],
+        itens: &[
+            programa_item("winrar", "RARLab.WinRAR", "WinRAR", "Abre e cria .rar e .zip. Pago, com período de teste.", "Compactador", logo!("winrar.png")),
+            programa_item("7zip", "7zip.7zip", "7-Zip", "Abre e cria .7z, .zip e .rar. Grátis.", "Compactador", logo!("7zip.png")),
+        ],
     },
     Grupo {
         titulo: "Comunicação",
-        itens: &[programa_item("discord", "Discord.Discord", "Discord", "Chat de voz e texto.", "Chat", logo!("discord.svg"))],
+        itens: &[
+            programa_item("discord", "Discord.Discord", "Discord", "Chat de voz e texto.", "Chat", logo!("discord.svg")),
+            site_item(
+                "tiktok-studio",
+                "https://www.tiktok.com/studio/download",
+                "TikTok LIVE Studio",
+                "Para fazer lives no TikTok. Abre o site oficial para baixar.",
+                logo!("tiktokstudio.png"),
+            ),
+        ],
+    },
+    Grupo {
+        titulo: "Jogos",
+        itens: &[
+            programa_item("steam", "Valve.Steam", "Steam", "Loja e biblioteca de jogos da Valve.", "Jogos", logo!("steam.png")),
+            programa_item("epic-games", "EpicGames.EpicGamesLauncher", "Epic Games", "Loja da Epic, com jogos grátis toda semana.", "Jogos", logo!("epicgames.png")),
+            programa_item("parsec", "Parsec.Parsec", "Parsec", "Jogue ou use outro PC pela internet, com pouco atraso.", "Acesso remoto", logo!("parsec.png")),
+        ],
+    },
+    Grupo {
+        titulo: "Personalização",
+        itens: &[programa_item("windhawk", "RamenSoftware.Windhawk", "Windhawk", "Mods para mudar o visual e o jeito do Windows.", "Personalização", logo!("windhawk.png"))],
     },
 ];
 
