@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES],
 };
 
 // ---------- Segurança ----------
@@ -665,6 +665,89 @@ const PESQUISA: Secao = Secao {
             aviso: Some("No Windows 11 atual a Cortana já foi descontinuada; a opção quase não muda nada."),
             controle: Controle::Interruptor {
                 pares: &[par(Maquina, r"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", Ausente, Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
+};
+
+// ---------- Permissões dos apps ----------
+
+/// Permissão do Windows: a chave do PC (vale para todos) e a da conta.
+/// "Allow" libera, "Deny" bloqueia.
+macro_rules! permissao {
+    ($id:literal, $nome:literal, $descricao:literal, $aviso:expr, $chave:literal, $confirmar:expr) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: $aviso,
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Maquina, concat!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\", $chave), "Value", Texto("Allow"), Texto("Deny")),
+                    par(Usuario, concat!(r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\", $chave), "Value", Texto("Allow"), Texto("Deny")),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: $confirmar,
+            },
+        }
+    };
+}
+
+const PERMISSOES: Secao = Secao {
+    titulo: "Permissões dos apps",
+    filhas: &[],
+    linhas: &[
+        permissao!(
+            "localizacao",
+            "Bloquear a localização",
+            "Nenhum app nem o Windows consegue saber onde o PC está.",
+            Some("Param o fuso horário automático, o clima local e o \"Localizar meu dispositivo\"."),
+            "location",
+            Some("Sem a localização, o fuso horário automático, o clima local e o \"Localizar meu dispositivo\" param de funcionar. Tem certeza?")
+        ),
+        permissao!(
+            "camera",
+            "Bloquear a câmera",
+            "Nenhum app consegue usar a câmera.",
+            Some("Para o vídeo no Discord, no navegador e em qualquer outro app."),
+            "webcam",
+            Some("A câmera vai parar no Discord, no navegador (Meet, por exemplo) e em qualquer outro app. Tem certeza?")
+        ),
+        permissao!(
+            "microfone",
+            "Bloquear o microfone",
+            "Nenhum app consegue usar o microfone.",
+            Some("Para a voz no Discord, nos jogos e nas chamadas."),
+            "microphone",
+            Some("O microfone vai parar no Discord, nos jogos e em qualquer chamada. Tem certeza?")
+        ),
+        permissao!(
+            "informacoes-conta",
+            "Bloquear as informações da conta",
+            "Os apps deixam de ver seu nome e sua foto da conta Microsoft.",
+            None,
+            "userAccountInformation",
+            None
+        ),
+        permissao!(
+            "diagnostico-apps",
+            "Bloquear o diagnóstico de outros apps",
+            "Um app deixa de ver informações de diagnóstico dos outros.",
+            None,
+            "appDiagnostics",
+            None
+        ),
+        Linha {
+            id: "backup-onedrive",
+            nome: "Impedir o backup automático do OneDrive",
+            descricao: "O OneDrive não consegue mais começar a copiar sozinho Documentos, Imagens e Área de Trabalho para a nuvem.",
+            aviso: Some("Se o backup já estiver ligado, ele continua; isto só impede de ligar."),
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SOFTWARE\Policies\Microsoft\OneDrive", "KFMBlockOptIn", Ausente, Numero(1))],
                 ausente_ligado: true,
                 aplicar_liga: false,
                 confirmar: None,
