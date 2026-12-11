@@ -1,4 +1,4 @@
-//! Embute no .exe o pedido para abrir sempre como administrador, necessário
+//! Embute no .exe o ícone do app e o pedido para abrir sempre como administrador, necessário
 //! para os ajustes que valem para o PC inteiro.
 //!
 //! Só na versão final (`--release`): assim `cargo test` e `cargo run` comuns
@@ -16,5 +16,12 @@ fn main() {
         )
         .expect("não consegui embutir o manifesto de administrador");
     }
+    if windows {
+        // Ícone que o Explorador e a barra de tarefas mostram para o .exe.
+        embed_resource::compile("assets/icone/icone.rc", embed_resource::NONE)
+            .manifest_optional()
+            .expect("não consegui embutir o ícone");
+    }
+    println!("cargo:rerun-if-changed=assets/icone/icone.ico");
     println!("cargo:rerun-if-changed=build.rs");
 }

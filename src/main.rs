@@ -59,7 +59,12 @@ fn abrir(transparente: bool) -> eframe::Result {
             .with_maximize_button(false)
             // Sem a barra de título do Windows: a moldura do app faz esse papel.
             .with_decorations(false)
-            .with_transparent(transparente),
+            .with_transparent(transparente)
+            // Ícone da barra de tarefas e do Alt+Tab.
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icone/icone-256.png"))
+                    .expect("ícone do app inválido"),
+            ),
         centered: true,
         renderer: if transparente {
             eframe::Renderer::Glow
