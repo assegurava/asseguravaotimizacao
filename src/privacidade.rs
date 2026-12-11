@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO],
 };
 
 // ---------- Segurança ----------
@@ -493,6 +493,78 @@ const GERAL: Secao = Secao {
                     Numero(1),
                     Numero(0),
                 )],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
+};
+
+// ---------- Diagnóstico e comentários ----------
+
+const COLETA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection";
+const COLETA_POLITICA: &str = r"SOFTWARE\Policies\Microsoft\Windows\DataCollection";
+
+const DIAGNOSTICO: Secao = Secao {
+    titulo: "Diagnóstico e comentários",
+    filhas: &[],
+    linhas: &[
+        Linha {
+            id: "dados-diagnostico",
+            nome: "Reduzir os dados de diagnóstico ao mínimo",
+            descricao: "O Windows para de enviar os dados opcionais sobre uso e falhas. No Home e no Pro, o mínimo obrigatório continua sendo enviado.",
+            aviso: Some("Quem participa do Programa Windows Insider precisa dos dados opcionais."),
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Maquina, COLETA, "AllowTelemetry", Numero(3), Numero(1)),
+                    par(Maquina, COLETA, "MaxTelemetryAllowed", Numero(3), Numero(1)),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "aprimorar-escrita",
+            nome: "Parar de enviar dados de digitação e escrita à mão",
+            descricao: "A Microsoft deixa de receber dados do que você digita e escreve com caneta para melhorar o reconhecimento.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, r"Software\Microsoft\Input\TIPC", "Enabled", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "experiencias-personalizadas",
+            nome: "Desativar experiências personalizadas",
+            descricao: "A Microsoft para de usar seus dados de diagnóstico para mostrar dicas, anúncios e recomendações.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(
+                    Usuario,
+                    r"Software\Microsoft\Windows\CurrentVersion\Privacy",
+                    "TailoredExperiencesWithDiagnosticDataEnabled",
+                    Numero(1),
+                    Numero(0),
+                )],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "pedidos-opiniao",
+            nome: "Parar os pedidos de opinião do Windows",
+            descricao: "Somem as janelinhas pedindo nota ou comentário sobre o Windows.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Usuario, r"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", Ausente, Numero(0)),
+                    par(Maquina, COLETA_POLITICA, "DoNotShowFeedbackNotifications", Ausente, Numero(1)),
+                ],
                 ausente_ligado: true,
                 aplicar_liga: false,
                 confirmar: None,
