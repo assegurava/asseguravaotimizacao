@@ -7,9 +7,9 @@ use eframe::egui::{self, Color32, Sense, Stroke, pos2, vec2};
 
 use crate::ajustes::{Ponto, Restauracao};
 use crate::otimizacao::{self, Controle, Estado, Sessao, Unidade};
-use crate::{botoes, cartoes, energia, jogos, privacidade, tema};
+use crate::{atualizacao, botoes, cartoes, energia, jogos, privacidade, tema};
 
-const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO, &jogos::SESSAO];
+const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO, &jogos::SESSAO, &atualizacao::SESSAO];
 
 /// Passos das setas, em minutos (0 = nunca) e em milissegundos.
 const PASSOS_MINUTOS: &[u32] = &[0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300];
@@ -211,15 +211,32 @@ impl TelaAjustes {
         }
     }
 
-    /// Linha 1: abas das sessões e o ponto de restauração.
-    /// Linha 2: aplicar ou desfazer tudo.
+    /// Linha 1: abas das sessões (quebram de linha se faltar espaço).
+    /// Linha 2: aplicar ou desfazer tudo e, à direita, o ponto de restauração.
     fn cabecalho(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             for (n, sessao) in SESSOES.iter().enumerate() {
                 if aba_sessao(ui, sessao.titulo, n == self.sessao) && n != self.sessao {
                     self.sessao = n;
                     self.verificar();
                 }
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if botoes::principal(ui, "Aplicar tudo", true)
+                .on_hover_text("Liga todos os interruptores desta sessão.")
+                .clicked()
+            {
+                self.tudo = Some(true);
+            }
+            ui.add_space(4.0);
+            if botoes::secundario(ui, "Desfazer tudo", true)
+                .on_hover_text("Volta todos os interruptores desta sessão ao padrão do Windows.")
+                .clicked()
+            {
+                self.tudo = Some(false);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let situacao = self.restauracao.situacao();
@@ -253,22 +270,6 @@ impl TelaAjustes {
                     None => {}
                 }
             });
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if botoes::principal(ui, "Aplicar tudo", true)
-                .on_hover_text("Liga todos os interruptores desta sessão.")
-                .clicked()
-            {
-                self.tudo = Some(true);
-            }
-            ui.add_space(4.0);
-            if botoes::secundario(ui, "Desfazer tudo", true)
-                .on_hover_text("Volta todos os interruptores desta sessão ao padrão do Windows.")
-                .clicked()
-            {
-                self.tudo = Some(false);
-            }
         });
     }
 
