@@ -14,6 +14,7 @@ mod jogos;
 mod notificacoes;
 mod sons;
 mod instalador;
+mod inicializacao;
 mod janela;
 mod lateral;
 mod moldura;
@@ -22,6 +23,7 @@ mod privacidade;
 mod seletor_cor;
 mod tela_ajustes;
 mod tela_hardware;
+mod tela_inicializacao;
 mod telas;
 mod tema;
 

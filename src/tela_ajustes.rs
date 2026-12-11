@@ -560,7 +560,7 @@ pub fn seta(ui: &mut egui::Ui, aberta: bool) -> egui::Response {
 }
 
 /// Interruptor no estilo do app: pílula com bolinha e contorno grosso.
-fn interruptor(ui: &mut egui::Ui, ligado: bool) -> egui::Response {
+pub fn interruptor(ui: &mut egui::Ui, ligado: bool) -> egui::Response {
     let (area, resposta) = ui.allocate_exact_size(vec2(48.0, 26.0), Sense::click());
     let resposta = resposta.on_hover_cursor(egui::CursorIcon::PointingHand);
     resposta.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, ligado, ""));

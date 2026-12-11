@@ -7,6 +7,7 @@ use eframe::egui;
 use crate::instalador::{Estado, Instalador, Winget};
 use crate::tela_ajustes::TelaAjustes;
 use crate::tela_hardware::TelaHardware;
+use crate::tela_inicializacao::TelaInicializacao;
 use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, seletor_cor, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -83,6 +84,7 @@ pub struct App {
     confirmar_instalacao: bool,
     tela_ajustes: TelaAjustes,
     tela_hardware: TelaHardware,
+    tela_inicializacao: TelaInicializacao,
     /// Se a janela estava em foco no quadro anterior.
     tinha_foco: bool,
     /// Cor de destaque em edição. Guardada em HSV para não perder o tom
@@ -94,6 +96,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.conferir_ao_voltar_foco(ui.ctx());
         self.tela_hardware.ativar(self.secao == Secao::Hardware, ui.ctx());
+        self.tela_inicializacao.ativar(self.secao == Secao::Inicializacao);
         let fundo = egui::Frame::new().fill(self.cor_fundo());
         egui::CentralPanel::default().frame(fundo).show(ui, |ui| self.moldura(ui));
     }
@@ -116,6 +119,7 @@ impl App {
             confirmar_instalacao: false,
             tela_ajustes: TelaAjustes::default(),
             tela_hardware: TelaHardware::default(),
+            tela_inicializacao: TelaInicializacao::default(),
             tinha_foco: true,
             cor_tema: tema::destaque().into(),
         }
@@ -129,6 +133,7 @@ impl App {
             match self.secao {
                 Secao::Programas => self.instalador.verificar(),
                 Secao::Ajustes => self.tela_ajustes.verificar(),
+                Secao::Inicializacao => self.tela_inicializacao.recarregar(),
                 _ => {}
             }
         }
@@ -228,10 +233,7 @@ impl App {
                     // A aba Ajustes tem rolagem própria; nunca chega aqui.
                     Secao::Ajustes => {}
                     Secao::Limpeza => cartoes::grupos(ui, dados::LIMPEZA, &mut self.limpeza),
-                    Secao::Inicializacao => {
-                        ui.add_space(20.0);
-                        ui.vertical_centered(|ui| ui.weak("A lista aparecerá aqui."));
-                    }
+                    Secao::Inicializacao => self.tela_inicializacao.mostrar(ui),
                     Secao::Hardware => self.tela_hardware.mostrar(ui),
                     Secao::Configuracoes => {
                         cartoes::faixa_grupo(ui, "Cor do tema");
