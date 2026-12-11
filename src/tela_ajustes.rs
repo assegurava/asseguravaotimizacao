@@ -154,7 +154,10 @@ impl TelaAjustes {
             for linha in secao.linhas {
                 // As que pedem confirmação ficam de fora: são as que tiram
                 // alguma proteção, e cada uma precisa ser escolhida de propósito.
-                if let Controle::Interruptor { confirmar: None, .. } | Controle::Funcao { confirmar: None, .. } = linha.controle {
+                if let Controle::Interruptor { confirmar: None, .. }
+                | Controle::Funcao { confirmar: None, .. }
+                | Controle::Tarefa { confirmar: None, .. } = linha.controle
+                {
                     if let Err(e) = linha.aplicar(secao, aplicar) {
                         falhas.push(format!("{} ({e})", linha.nome));
                     }
@@ -346,6 +349,27 @@ impl TelaAjustes {
                                     acao = Some(Acao::Escolher(escolha));
                                 }
                             }
+                            (Controle::Servico { padrao, .. }, Some(Estado::Lista(atual))) => {
+                                let nome = |n: usize| {
+                                    let base = otimizacao::INICIOS[n];
+                                    if n as u32 + 2 == *padrao { format!("{base} (padrão)") } else { base.to_owned() }
+                                };
+                                let mut escolha = atual;
+                                egui::ComboBox::from_id_salt(("lista", linha.id))
+                                    .width(220.0)
+                                    .selected_text(nome(atual))
+                                    .show_ui(ui, |ui| {
+                                        for n in 0..otimizacao::INICIOS.len() {
+                                            ui.selectable_value(&mut escolha, n, nome(n));
+                                        }
+                                    });
+                                if escolha != atual {
+                                    acao = Some(Acao::Escolher(escolha));
+                                }
+                            }
+                            (Controle::Servico { .. } | Controle::Tarefa { .. }, Some(Estado::Nenhum)) => {
+                                ui.label(egui::RichText::new("Não existe neste PC").color(tema::TEXTO_FRACO));
+                            }
                             (Controle::Indice { opcoes, .. }, Some(Estado::Lista(atual))) => {
                                 let mut escolha = atual;
                                 egui::ComboBox::from_id_salt(("lista", linha.id))
@@ -392,7 +416,7 @@ impl TelaAjustes {
                                 let clique = interruptor(ui, aplicado);
                                 let clique = if lugar.travada {
                                     clique.on_disabled_hover_text(if lugar.cadeado {
-                                        "Destrave as opções avançadas acima para mudar esta."
+                                        "Ligue a opção de cima para mudar esta."
                                     } else {
                                         "Volte a opção de cima ao padrão para usar esta."
                                     })
@@ -428,6 +452,7 @@ impl TelaAjustes {
             let texto = match (&linha.controle, acao) {
                 (Controle::Interruptor { confirmar: Some(t), .. }, Acao::Interruptor(true)) => Some(*t),
                 (Controle::Funcao { confirmar: Some(t), .. }, Acao::Interruptor(true)) => Some(*t),
+                (Controle::Tarefa { confirmar: Some(t), .. }, Acao::Interruptor(true)) => Some(*t),
                 (Controle::Lista { opcoes, .. }, Acao::Escolher(n)) => opcoes[n].confirmar,
                 _ => None,
             };

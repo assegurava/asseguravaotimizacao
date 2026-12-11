@@ -83,6 +83,11 @@ pub enum Controle {
         atual: fn() -> Option<usize>,
         escolher: fn(usize) -> std::io::Result<()>,
     },
+    /// Tipo de início de um serviço do Windows: Automático, Manual ou Desativado.
+    /// `padrao` é o do Windows (2, 3 ou 4). Se o serviço não existe, a linha avisa.
+    Servico { servico: &'static str, padrao: u32 },
+    /// Tarefa agendada (caminho como "\\Microsoft\\Windows\\..."). Ligado = tarefa desativada.
+    Tarefa { caminho: &'static str, confirmar: Option<&'static str> },
     /// Número de um ajuste do plano de energia ativo, mudado por setas.
     Tempo { subgrupo: u128, ajuste: u128, unidade: Unidade },
     /// Lista de um ajuste do plano de energia ativo: a posição da opção é o
@@ -224,6 +229,8 @@ impl Linha {
             }
             Controle::Abrir { .. } => Estado::Nenhum,
             Controle::Funcao { ler, .. } => Estado::Interruptor(ler()),
+            Controle::Servico { servico, .. } => ler_servico(servico).map_or(Estado::Nenhum, Estado::Lista),
+            Controle::Tarefa { caminho, .. } => tarefa_desativada(caminho).map_or(Estado::Nenhum, Estado::Interruptor),
             Controle::Escolha { atual, .. } => atual().map_or(Estado::Nenhum, Estado::Lista),
             Controle::Tempo { subgrupo, ajuste, unidade } => crate::energia::ler_ajuste(*subgrupo, *ajuste)
                 .map_or(Estado::Nenhum, |v| Estado::Numero(if *unidade == Unidade::Minutos { v / 60 } else { v })),
@@ -232,7 +239,7 @@ impl Linha {
                 .map_or(Estado::Nenhum, |v| Estado::Lista(v as usize)),
             // "Todos" fica aplicado só quando todas as outras estão aplicadas.
             Controle::Todos => Estado::Interruptor(secao.linhas.iter().all(|l| match &l.controle {
-                Controle::Interruptor { .. } | Controle::Funcao { .. } => l.ler(secao) == Estado::Interruptor(true),
+                _ if l.entra_no_todos() => l.ler(secao) == Estado::Interruptor(true),
                 _ => true,
             })),
         }
@@ -244,9 +251,10 @@ impl Linha {
         match &self.controle {
             Controle::Interruptor { pares, aplicar_liga, .. } => gravar_pares(pares, aplicar == *aplicar_liga),
             Controle::Funcao { aplicar: f, .. } => f(aplicar),
+            Controle::Tarefa { caminho, .. } => mudar_tarefa(caminho, aplicar),
             Controle::Todos => {
                 for linha in secao.linhas {
-                    if let Controle::Interruptor { .. } | Controle::Funcao { .. } = &linha.controle {
+                    if linha.entra_no_todos() {
                         linha.aplicar(secao, aplicar)?;
                     }
                 }
@@ -257,6 +265,9 @@ impl Linha {
     }
 
     pub fn escolher(&self, indice: usize) -> std::io::Result<()> {
+        if let Controle::Servico { servico, .. } = &self.controle {
+            return escolher_servico(servico, indice);
+        }
         if let Controle::Escolha { escolher, .. } = &self.controle {
             return escolher(indice);
         }
@@ -329,5 +340,72 @@ impl Linha {
             }
             _ => Ok(()),
         }
+    }
+}
+
+// ---------- serviços e tarefas agendadas ----------
+
+/// Opções de início de serviço, na ordem da lista (valores de "Start": 2, 3, 4).
+pub const INICIOS: [&str; 3] = ["Automático", "Manual", "Desativado"];
+
+fn ler_servico(servico: &str) -> Option<usize> {
+    let chave = raiz(Raiz::Maquina)
+        .open_subkey_with_flags(format!(r"SYSTEM\CurrentControlSet\Services\{servico}"), KEY_READ)
+        .ok()?;
+    match chave.get_value::<u32, _>("Start").ok()? {
+        n @ 2..=4 => Some(n as usize - 2),
+        _ => None, // serviços de boot e de sistema ficam de fora
+    }
+}
+
+fn escolher_servico(servico: &str, indice: usize) -> std::io::Result<()> {
+    // Só abre a chave que já existe: nunca cria um serviço que não está instalado.
+    let chave = raiz(Raiz::Maquina)
+        .open_subkey_with_flags(format!(r"SYSTEM\CurrentControlSet\Services\{servico}"), KEY_ALL_ACCESS)?;
+    chave.set_value("Start", &(indice as u32 + 2))
+}
+
+fn arquivo_tarefa(caminho: &str) -> std::path::PathBuf {
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    std::path::Path::new(&windows).join(r"System32\Tasks").join(caminho.trim_start_matches('\\'))
+}
+
+/// A tarefa está desativada? `None` se ela não existe neste PC. O arquivo XML
+/// da tarefa guarda a situação; o Agendador o reescreve ao ativar ou desativar.
+fn tarefa_desativada(caminho: &str) -> Option<bool> {
+    let bytes = std::fs::read(arquivo_tarefa(caminho)).ok()?;
+    let texto = if bytes.starts_with(&[0xFF, 0xFE]) {
+        let largo: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&largo)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    Some(texto.contains("<Enabled>false</Enabled>"))
+}
+
+fn mudar_tarefa(caminho: &str, desativar: bool) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const SEM_JANELA: u32 = 0x0800_0000;
+    let saida = std::process::Command::new("schtasks")
+        .args(["/change", "/tn", caminho, if desativar { "/disable" } else { "/enable" }])
+        .creation_flags(SEM_JANELA)
+        .output()?;
+    if saida.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("o Agendador de Tarefas recusou a mudança"))
+    }
+}
+
+impl Linha {
+    /// Interruptores sem pedido de confirmação: os que "Todos" muda de uma vez.
+    /// Os que pedem confirmação tiram alguma proteção e ficam de fora.
+    pub fn entra_no_todos(&self) -> bool {
+        matches!(
+            self.controle,
+            Controle::Interruptor { confirmar: None, .. }
+                | Controle::Funcao { confirmar: None, .. }
+                | Controle::Tarefa { confirmar: None, .. }
+        )
     }
 }
