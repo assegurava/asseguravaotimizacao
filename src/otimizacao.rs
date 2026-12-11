@@ -88,9 +88,16 @@ pub struct Secao {
     /// aparece recuada embaixo do pai, que abre e fecha, e fica travada
     /// enquanto a mudança do pai está aplicada.
     pub filhas: &'static [(&'static str, &'static str)],
+    /// Se a seção depende de um programa: (está instalado?, aviso quando não está).
+    /// Sem ele, a seção aparece apagada e o "Aplicar tudo" pula ela.
+    pub requisito: Option<(fn() -> bool, &'static str)>,
 }
 
 impl Secao {
+    pub fn disponivel(&self) -> bool {
+        self.requisito.map_or(true, |(instalado, _)| instalado())
+    }
+
     pub fn pai_de(&self, id: &str) -> Option<&'static str> {
         self.filhas.iter().find(|(filha, _)| *filha == id).map(|(_, pai)| *pai)
     }

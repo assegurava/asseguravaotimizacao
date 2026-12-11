@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES, IA_WINDOWS, IA_EDGE],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES, IA_WINDOWS, IA_EDGE, IA_OFFICE],
 };
 
 // ---------- Segurança ----------
@@ -42,6 +42,7 @@ const EXPLORER_MAQUINA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explo
 const SEGURANCA: Secao = Secao {
     titulo: "Segurança",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "uac",
@@ -264,6 +265,7 @@ macro_rules! cdm {
 const CONTEUDO: Secao = Secao {
     titulo: "Conteúdo e publicidade",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "conteudo-todos",
@@ -288,6 +290,7 @@ const CONTEUDO: Secao = Secao {
 const FALA: Secao = Secao {
     titulo: "Fala",
     filhas: &[],
+    requisito: None,
     linhas: &[Linha {
         id: "fala-online",
         nome: "Desativar o reconhecimento de fala online",
@@ -335,6 +338,7 @@ const ENTRADA: &str = r"Software\Microsoft\InputPersonalization";
 const ESCRITA: Secao = Secao {
     titulo: "Escrita e digitação",
     filhas: &[],
+    requisito: None,
     linhas: &[Linha {
         id: "dicionario-pessoal",
         nome: "Desativar o dicionário personalizado",
@@ -361,6 +365,7 @@ const POLITICAS_USUARIO: &str = r"Software\Microsoft\Windows\CurrentVersion\Poli
 const TELA_BLOQUEIO: Secao = Secao {
     titulo: "Tela de bloqueio",
     filhas: &[("destaques-bloqueio", "bloqueio-pc"), ("curiosidades-bloqueio", "bloqueio-pc")],
+    requisito: None,
     linhas: &[
         Linha {
             id: "bloqueio-pc",
@@ -415,6 +420,7 @@ const POLITICAS_EXPLORER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Pol
 const GERAL: Secao = Secao {
     titulo: "Geral",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "id-publicidade",
@@ -509,6 +515,7 @@ const COLETA_POLITICA: &str = r"SOFTWARE\Policies\Microsoft\Windows\DataCollecti
 const DIAGNOSTICO: Secao = Secao {
     titulo: "Diagnóstico e comentários",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "dados-diagnostico",
@@ -598,6 +605,7 @@ macro_rules! busca {
 const PESQUISA: Secao = Secao {
     titulo: "Pesquisa",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "pesquisa-internet",
@@ -700,6 +708,7 @@ macro_rules! permissao {
 const PERMISSOES: Secao = Secao {
     titulo: "Permissões dos apps",
     filhas: &[],
+    requisito: None,
     linhas: &[
         permissao!(
             "localizacao",
@@ -767,6 +776,7 @@ const COPILOT_POLITICA: &str = r"Software\Policies\Microsoft\Windows\WindowsCopi
 const IA_WINDOWS: Secao = Secao {
     titulo: "IA do Windows",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "ia-windows-todos",
@@ -1000,6 +1010,7 @@ macro_rules! edge {
 const IA_EDGE: Secao = Secao {
     titulo: "IA do Edge",
     filhas: &[],
+    requisito: None,
     linhas: &[
         Linha {
             id: "ia-edge-todos",
@@ -1019,5 +1030,72 @@ const IA_EDGE: Secao = Secao {
         edge!("edge-modelo-local", "Bloquear o modelo de IA local", "O Edge não baixa o modelo de IA no PC e apaga o que já baixou.", Some("Libera espaço em disco."), "GenAILocalFoundationalModelSettings", 1),
         edge!("edge-apis", "Bloquear as APIs de IA para sites", "Os sites deixam de poder usar a IA embutida do Edge para resumir e escrever.", None, "BuiltInAIAPIsEnabled", 0),
         edge!("edge-temas", "Desativar os temas gerados por IA", "Some a opção de criar temas do Edge com IA.", None, "AIGenThemesEnabled", 0),
+    ],
+};
+
+// ---------- IA do Office ----------
+// Políticas de privacidade do Microsoft 365, conferidas em
+// learn.microsoft.com/microsoft-365-apps/privacy/manage-privacy-controls
+// (1 = liberado, 2 = desativado; sem o valor, fica liberado). A Microsoft não
+// tem política própria para o Copilot de cada app: desligar as experiências
+// que analisam o conteúdo é o que tira o Copilot do Word, Excel e OneNote.
+
+const OFFICE_PRIVACIDADE: &str = r"Software\Policies\Microsoft\office\16.0\common\privacy";
+
+/// O Office está instalado? Lido uma vez só, quando o app abre.
+fn office_instalado() -> bool {
+    static INSTALADO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *INSTALADO.get_or_init(|| {
+        let maquina = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
+        maquina.open_subkey(r"SOFTWARE\Microsoft\Office\ClickToRun\Configuration").is_ok()
+            || ["WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE", "ONENOTE.EXE", "OUTLOOK.EXE"].iter().any(|exe| {
+                maquina
+                    .open_subkey(format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}"))
+                    .is_ok()
+            })
+    })
+}
+
+const IA_OFFICE: Secao = Secao {
+    titulo: "IA do Office",
+    filhas: &[],
+    requisito: Some((office_instalado, "Office não instalado: estas opções não fazem diferença neste PC.")),
+    linhas: &[
+        Linha {
+            id: "office-analisar",
+            nome: "Desativar o Copilot e a IA que analisam seus documentos",
+            descricao: "Desliga as experiências conectadas que mandam o conteúdo para a nuvem: Copilot no Word, Excel, PowerPoint, OneNote e Outlook.",
+            aviso: Some("Também param o Designer do PowerPoint, a tradução e o corretor avançado (Editor)."),
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, OFFICE_PRIVACIDADE, "usercontentdisabled", Ausente, Numero(2))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: Some("O Copilot, o Designer do PowerPoint, a tradução e o corretor avançado do Office vão parar de funcionar. Tem certeza?"),
+            },
+        },
+        Linha {
+            id: "office-baixar",
+            nome: "Desativar o conteúdo baixado da internet",
+            descricao: "O Office deixa de buscar online modelos, imagens, ícones e modelos 3D.",
+            aviso: Some("Os modelos e as imagens online somem do Office."),
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, OFFICE_PRIVACIDADE, "downloadcontentdisabled", Ausente, Numero(2))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: Some("Os modelos, imagens e ícones online vão sumir do Office. Tem certeza?"),
+            },
+        },
+        Linha {
+            id: "office-opcionais",
+            nome: "Desativar as experiências conectadas opcionais",
+            descricao: "Desliga os recursos extras online do Office, incluindo os recursos opcionais do Copilot.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, OFFICE_PRIVACIDADE, "controllerconnectedservicesenabled", Ausente, Numero(2))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
     ],
 };

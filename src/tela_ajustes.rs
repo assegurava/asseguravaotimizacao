@@ -85,27 +85,34 @@ impl TelaAjustes {
                     }
                     cartoes::faixa_grupo(ui, secao.titulo);
                     ui.add_space(8.0);
-                    for l in 0..secao.linhas.len() {
-                        let id = secao.linhas[l].id;
-                        if secao.pai_de(id).is_some() {
-                            continue; // desenhada embaixo do pai
-                        }
-                        let filhas = secao.filhas_de(id);
-                        let pai = (!filhas.is_empty()).then_some(!self.fechadas.contains(id));
-                        self.linha(ui, s, l, Lugar { pai, travada: false });
+                    if let (false, Some((_, aviso))) = (secao.disponivel(), secao.requisito) {
+                        ui.label(egui::RichText::new(aviso).color(tema::TEXTO_FRACO));
                         ui.add_space(6.0);
-                        if pai == Some(true) {
-                            // Com a mudança do pai aplicada, as de dentro não valem.
-                            let travada = self.estados.get(id) == Some(&Estado::Interruptor(true));
-                            for f in filhas {
-                                ui.horizontal(|ui| {
-                                    ui.add_space(28.0);
-                                    ui.vertical(|ui| self.linha(ui, s, f, Lugar { pai: None, travada }));
-                                });
-                                ui.add_space(6.0);
+                    }
+                    // Sem o programa, as linhas aparecem apagadas.
+                    ui.add_enabled_ui(secao.disponivel(), |ui| {
+                        for l in 0..secao.linhas.len() {
+                            let id = secao.linhas[l].id;
+                            if secao.pai_de(id).is_some() {
+                                continue; // desenhada embaixo do pai
+                            }
+                            let filhas = secao.filhas_de(id);
+                            let pai = (!filhas.is_empty()).then_some(!self.fechadas.contains(id));
+                            self.linha(ui, s, l, Lugar { pai, travada: false });
+                            ui.add_space(6.0);
+                            if pai == Some(true) {
+                                // Com a mudança do pai aplicada, as de dentro não valem.
+                                let travada = self.estados.get(id) == Some(&Estado::Interruptor(true));
+                                for f in filhas {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(28.0);
+                                        ui.vertical(|ui| self.linha(ui, s, f, Lugar { pai: None, travada }));
+                                    });
+                                    ui.add_space(6.0);
+                                }
                             }
                         }
-                    }
+                    });
                 }
                 ui.add_space(8.0);
             });
@@ -120,6 +127,9 @@ impl TelaAjustes {
         let sessao = SESSOES[self.sessao];
         let mut falhas = Vec::new();
         for secao in sessao.secoes {
+            if !secao.disponivel() {
+                continue;
+            }
             for linha in secao.linhas {
                 // As que pedem confirmação ficam de fora: são as que tiram
                 // alguma proteção, e cada uma precisa ser escolhida de propósito.
