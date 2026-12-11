@@ -6,13 +6,14 @@ use std::collections::{HashMap, HashSet};
 use eframe::egui::{self, Color32, Sense, Stroke, pos2, vec2};
 
 use crate::ajustes::{Ponto, Restauracao};
-use crate::otimizacao::{self, Controle, Estado, Sessao};
+use crate::otimizacao::{self, Controle, Estado, Sessao, Unidade};
 use crate::{botoes, cartoes, energia, privacidade, tema};
 
 const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO];
 
-/// Passos das setas dos tempos, em minutos (0 = nunca).
-const PASSOS: &[u32] = &[0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300];
+/// Passos das setas, em minutos (0 = nunca) e em milissegundos.
+const PASSOS_MINUTOS: &[u32] = &[0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300];
+const PASSOS_MS: &[u32] = &[0, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 const LARGURA_CONTROLE: f32 = 250.0;
 
 /// Mudança que espera a pessoa confirmar numa janela.
@@ -35,7 +36,7 @@ struct Lugar {
 enum Acao {
     Interruptor(bool),
     Escolher(usize),
-    Minutos(u32),
+    Numero(u32),
 }
 
 #[derive(Default)]
@@ -339,6 +340,20 @@ impl TelaAjustes {
                                     acao = Some(Acao::Escolher(escolha));
                                 }
                             }
+                            (Controle::Indice { opcoes, .. }, Some(Estado::Lista(atual))) => {
+                                let mut escolha = atual;
+                                egui::ComboBox::from_id_salt(("lista", linha.id))
+                                    .width(220.0)
+                                    .selected_text(opcoes[atual])
+                                    .show_ui(ui, |ui| {
+                                        for (n, nome) in opcoes.iter().enumerate() {
+                                            ui.selectable_value(&mut escolha, n, *nome);
+                                        }
+                                    });
+                                if escolha != atual {
+                                    acao = Some(Acao::Escolher(escolha));
+                                }
+                            }
                             (Controle::Escolha { .. }, Some(Estado::Lista(atual))) => {
                                 let nomes = self.nomes.get(linha.id).map(Vec::as_slice).unwrap_or_default();
                                 let mut escolha = atual;
@@ -354,9 +369,9 @@ impl TelaAjustes {
                                     acao = Some(Acao::Escolher(escolha));
                                 }
                             }
-                            (Controle::Tempo { .. }, Some(Estado::Numero(minutos))) => {
-                                if let Some(novo) = setas(ui, minutos) {
-                                    acao = Some(Acao::Minutos(novo));
+                            (Controle::Tempo { unidade, .. }, Some(Estado::Numero(numero))) => {
+                                if let Some(novo) = setas(ui, numero, *unidade) {
+                                    acao = Some(Acao::Numero(novo));
                                 }
                             }
                             (Controle::Abrir { texto, endereco }, _) => {
@@ -419,7 +434,7 @@ impl TelaAjustes {
         let resultado = match acao {
             Acao::Interruptor(aplicar) => linha.aplicar(secao, aplicar),
             Acao::Escolher(n) => linha.escolher(n),
-            Acao::Minutos(m) => linha.gravar_minutos(m),
+            Acao::Numero(n) => linha.gravar_numero(n),
         };
         self.erro = resultado.err().map(|e| {
             let dica = if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -524,16 +539,18 @@ fn interruptor(ui: &mut egui::Ui, ligado: bool) -> egui::Response {
     resposta
 }
 
-/// Tempo com uma seta de cada lado. Devolve o novo valor quando uma seta é
+/// Número com uma seta de cada lado. Devolve o novo valor quando uma seta é
 /// clicada. Desenhado da direita para a esquerda.
-fn setas(ui: &mut egui::Ui, minutos: u32) -> Option<u32> {
-    let mais = PASSOS.iter().copied().find(|&p| p > minutos);
-    let menos = PASSOS.iter().rev().copied().find(|&p| p < minutos);
+fn setas(ui: &mut egui::Ui, numero: u32, unidade: Unidade) -> Option<u32> {
+    let passos = if unidade == Unidade::Minutos { PASSOS_MINUTOS } else { PASSOS_MS };
+    let mais = passos.iter().copied().find(|&p| p > numero);
+    let menos = passos.iter().rev().copied().find(|&p| p < numero);
     let mut novo = None;
     if ui.add_enabled(mais.is_some(), egui::Button::new("▶").min_size(vec2(28.0, 28.0))).clicked() {
         novo = mais;
     }
-    let texto = match minutos {
+    let texto = match numero {
+        m if unidade == Unidade::Milissegundos => format!("{m} ms"),
         0 => "Nunca".to_owned(),
         m if m % 60 == 0 => format!("{} h", m / 60),
         m if m > 60 => format!("{} h {} min", m / 60, m % 60),

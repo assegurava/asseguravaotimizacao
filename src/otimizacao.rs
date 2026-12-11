@@ -83,8 +83,19 @@ pub enum Controle {
         atual: fn() -> Option<usize>,
         escolher: fn(usize) -> std::io::Result<()>,
     },
-    /// Tempo em minutos de um ajuste do plano de energia ativo (0 = nunca).
-    Tempo { subgrupo: u128, ajuste: u128 },
+    /// Número de um ajuste do plano de energia ativo, mudado por setas.
+    Tempo { subgrupo: u128, ajuste: u128, unidade: Unidade },
+    /// Lista de um ajuste do plano de energia ativo: a posição da opção é o
+    /// valor gravado (como no `powercfg`).
+    Indice { subgrupo: u128, ajuste: u128, opcoes: &'static [&'static str] },
+}
+
+/// Unidade dos números com setas.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Unidade {
+    /// Gravado em segundos; na tela, minutos (0 = nunca).
+    Minutos,
+    Milissegundos,
 }
 
 pub struct Linha {
@@ -134,7 +145,7 @@ pub enum Estado {
     /// `true`: a mudança está aplicada.
     Interruptor(bool),
     Lista(usize),
-    /// Tempo em minutos.
+    /// Número na unidade da linha.
     Numero(u32),
     /// Linha sem estado, como um botão.
     Nenhum,
@@ -210,9 +221,11 @@ impl Linha {
             Controle::Abrir { .. } => Estado::Nenhum,
             Controle::Funcao { ler, .. } => Estado::Interruptor(ler()),
             Controle::Escolha { atual, .. } => atual().map_or(Estado::Nenhum, Estado::Lista),
-            Controle::Tempo { subgrupo, ajuste } => {
-                crate::energia::ler_ajuste(*subgrupo, *ajuste).map_or(Estado::Nenhum, |s| Estado::Numero(s / 60))
-            }
+            Controle::Tempo { subgrupo, ajuste, unidade } => crate::energia::ler_ajuste(*subgrupo, *ajuste)
+                .map_or(Estado::Nenhum, |v| Estado::Numero(if *unidade == Unidade::Minutos { v / 60 } else { v })),
+            Controle::Indice { subgrupo, ajuste, opcoes } => crate::energia::ler_ajuste(*subgrupo, *ajuste)
+                .filter(|&v| (v as usize) < opcoes.len())
+                .map_or(Estado::Nenhum, |v| Estado::Lista(v as usize)),
             // "Todos" fica aplicado só quando todas as outras estão aplicadas.
             Controle::Todos => Estado::Interruptor(secao.linhas.iter().all(|l| match &l.controle {
                 Controle::Interruptor { .. } | Controle::Funcao { .. } => l.ler(secao) == Estado::Interruptor(true),
@@ -242,6 +255,9 @@ impl Linha {
     pub fn escolher(&self, indice: usize) -> std::io::Result<()> {
         if let Controle::Escolha { escolher, .. } = &self.controle {
             return escolher(indice);
+        }
+        if let Controle::Indice { subgrupo, ajuste, .. } = &self.controle {
+            return crate::energia::gravar_ajuste(*subgrupo, *ajuste, indice as u32);
         }
         if let Controle::Lista { opcoes, .. } = &self.controle {
             if let Some(opcao) = opcoes.get(indice) {
@@ -300,10 +316,13 @@ pub const fn valor(raiz: Raiz, chave: &'static str, nome: &'static str, dado: Da
 }
 
 impl Linha {
-    /// Grava um tempo em minutos (0 = nunca).
-    pub fn gravar_minutos(&self, minutos: u32) -> std::io::Result<()> {
+    /// Grava um número na unidade da linha.
+    pub fn gravar_numero(&self, numero: u32) -> std::io::Result<()> {
         match &self.controle {
-            Controle::Tempo { subgrupo, ajuste } => crate::energia::gravar_ajuste(*subgrupo, *ajuste, minutos * 60),
+            Controle::Tempo { subgrupo, ajuste, unidade } => {
+                let valor = if *unidade == Unidade::Minutos { numero * 60 } else { numero };
+                crate::energia::gravar_ajuste(*subgrupo, *ajuste, valor)
+            }
             _ => Ok(()),
         }
     }
