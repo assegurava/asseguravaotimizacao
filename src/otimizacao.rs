@@ -81,6 +81,21 @@ pub struct Linha {
 pub struct Secao {
     pub titulo: &'static str,
     pub linhas: &'static [Linha],
+    /// Linhas que ficam dentro de outra: (filha, pai). Na tela, a filha
+    /// aparece recuada embaixo do pai, que abre e fecha, e fica travada
+    /// enquanto a mudança do pai está aplicada.
+    pub filhas: &'static [(&'static str, &'static str)],
+}
+
+impl Secao {
+    pub fn pai_de(&self, id: &str) -> Option<&'static str> {
+        self.filhas.iter().find(|(filha, _)| *filha == id).map(|(_, pai)| *pai)
+    }
+
+    /// Posições, em `linhas`, das filhas de `pai`.
+    pub fn filhas_de(&self, pai: &str) -> Vec<usize> {
+        (0..self.linhas.len()).filter(|&n| self.pai_de(self.linhas[n].id) == Some(pai)).collect()
+    }
 }
 
 pub struct Sessao {

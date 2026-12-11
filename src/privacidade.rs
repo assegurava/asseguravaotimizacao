@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, FALA],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, FALA],
 };
 
 // ---------- Segurança ----------
@@ -41,6 +41,7 @@ const EXPLORER_MAQUINA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explo
 
 const SEGURANCA: Secao = Secao {
     titulo: "Segurança",
+    filhas: &[],
     linhas: &[
         Linha {
             id: "uac",
@@ -262,6 +263,7 @@ macro_rules! cdm {
 
 const CONTEUDO: Secao = Secao {
     titulo: "Conteúdo e publicidade",
+    filhas: &[],
     linhas: &[
         Linha {
             id: "conteudo-todos",
@@ -285,6 +287,7 @@ const CONTEUDO: Secao = Secao {
 
 const FALA: Secao = Secao {
     titulo: "Fala",
+    filhas: &[],
     linhas: &[Linha {
         id: "fala-online",
         nome: "Desativar o reconhecimento de fala online",
@@ -297,4 +300,56 @@ const FALA: Secao = Secao {
             confirmar: None,
         },
     }],
+};
+// ---------- Tela de bloqueio ----------
+
+const POLITICAS_USUARIO: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\System";
+
+const TELA_BLOQUEIO: Secao = Secao {
+    titulo: "Tela de bloqueio",
+    filhas: &[("destaques-bloqueio", "bloqueio-pc"), ("curiosidades-bloqueio", "bloqueio-pc")],
+    linhas: &[
+        Linha {
+            id: "bloqueio-pc",
+            nome: "Desativar o bloqueio do PC",
+            descricao: "Ninguém consegue bloquear o PC com Windows + L, pelo menu Iniciar ou pelo Ctrl + Alt + Del.",
+            aviso: Some("Quem sair da frente do computador deixa tudo aberto."),
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, POLITICAS_USUARIO, "DisableLockWorkstation", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: Some(
+                    "Sem o bloqueio, ninguém consegue bloquear o PC, nem com Windows + L. \
+                     Quem sair da frente do computador deixa tudo aberto. Tem certeza?",
+                ),
+            },
+        },
+        Linha {
+            id: "destaques-bloqueio",
+            nome: "Desativar os Destaques do Windows",
+            descricao: "A tela de bloqueio deixa de trocar de foto sozinha com imagens baixadas da Microsoft.",
+            aviso: Some("Para voltar os Destaques, a seção Recomendados do menu Iniciar precisa estar ligada."),
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, CDM, "RotatingLockScreenEnabled", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "curiosidades-bloqueio",
+            nome: "Desativar curiosidades e dicas",
+            descricao: "Some o texto de curiosidades, dicas e propagandas por cima da tela de bloqueio.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Usuario, CDM, "RotatingLockScreenOverlayEnabled", Numero(1), Numero(0)),
+                    par(Usuario, CDM, "SubscribedContent-338387Enabled", Numero(1), Numero(0)),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
 };
