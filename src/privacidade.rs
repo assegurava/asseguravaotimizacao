@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, FALA],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA],
 };
 
 // ---------- Segurança ----------
@@ -346,6 +346,100 @@ const TELA_BLOQUEIO: Secao = Secao {
                     par(Usuario, CDM, "RotatingLockScreenOverlayEnabled", Numero(1), Numero(0)),
                     par(Usuario, CDM, "SubscribedContent-338387Enabled", Numero(1), Numero(0)),
                 ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
+};
+
+// ---------- Geral ----------
+
+const AVANCADO: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+const POLITICAS_EXPLORER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+
+const GERAL: Secao = Secao {
+    titulo: "Geral",
+    filhas: &[],
+    linhas: &[
+        Linha {
+            id: "id-publicidade",
+            nome: "Desativar o ID de publicidade",
+            descricao: "Os apps deixam de usar um número seu para mostrar propaganda baseada no que você faz.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "idiomas-sites",
+            nome: "Esconder seus idiomas dos sites",
+            descricao: "Os sites deixam de ver a sua lista de idiomas para escolher o conteúdo.",
+            aviso: Some("Alguns sites podem abrir em inglês em vez de português."),
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, r"Control Panel\International\User Profile", "HttpAcceptLanguageOptOut", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "acompanhar-apps",
+            nome: "Parar de acompanhar os apps abertos",
+            descricao: "O Iniciar e a pesquisa deixam de destacar os apps que você mais usa.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, AVANCADO, "Start_TrackProgs", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "sugestoes-configuracoes",
+            nome: "Desativar sugestões no app Configurações",
+            descricao: "Somem as dicas e propagandas dentro do app Configurações.",
+            aviso: Some("Para voltar as sugestões, a seção Recomendados do menu Iniciar precisa estar ligada."),
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Usuario, CDM, "SubscribedContent-338393Enabled", Numero(1), Numero(0)),
+                    par(Usuario, CDM, "SubscribedContent-353694Enabled", Numero(1), Numero(0)),
+                    par(Usuario, CDM, "SubscribedContent-353696Enabled", Numero(1), Numero(0)),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "inicio-configuracoes",
+            nome: "Esconder a página Início do Configurações",
+            descricao: "O app Configurações passa a abrir direto em Sistema, sem a página de recomendações.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, POLITICAS_EXPLORER, "SettingsPageVisibility", Ausente, Texto("hide:home"))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "notificacoes-conta",
+            nome: "Desativar avisos de conta no Configurações",
+            descricao: "Somem os pedidos para entrar de novo na conta, fazer backup e assinar serviços.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(
+                    Usuario,
+                    r"Software\Microsoft\Windows\CurrentVersion\SystemSettings\AccountNotifications",
+                    "EnableAccountNotifications",
+                    Numero(1),
+                    Numero(0),
+                )],
                 ausente_ligado: true,
                 aplicar_liga: false,
                 confirmar: None,
