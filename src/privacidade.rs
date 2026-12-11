@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA, PERMISSOES, IA_WINDOWS],
 };
 
 // ---------- Segurança ----------
@@ -748,6 +748,118 @@ const PERMISSOES: Secao = Secao {
             aviso: Some("Se o backup já estiver ligado, ele continua; isto só impede de ligar."),
             controle: Controle::Interruptor {
                 pares: &[par(Maquina, r"SOFTWARE\Policies\Microsoft\OneDrive", "KFMBlockOptIn", Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
+};
+
+// ---------- IA do Windows ----------
+// Nomes conferidos na documentação da Microsoft (Policy CSP WindowsAI e
+// "Manage Recall"). O Copilot antigo (TurnOffWindowsCopilot) está marcado como
+// obsoleto, mas ainda funciona em versões que o têm.
+
+const IA: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+const COPILOT_POLITICA: &str = r"Software\Policies\Microsoft\Windows\WindowsCopilot";
+
+const IA_WINDOWS: Secao = Secao {
+    titulo: "IA do Windows",
+    filhas: &[],
+    linhas: &[
+        Linha {
+            id: "ia-windows-todos",
+            nome: "Desativar toda a IA do Windows",
+            descricao: "Aplica ou desfaz de uma vez todas as opções abaixo.",
+            aviso: None,
+            controle: Controle::Todos,
+        },
+        Linha {
+            id: "copilot",
+            nome: "Desativar o Windows Copilot",
+            descricao: "Desliga o Copilot do Windows pela política oficial.",
+            aviso: Some("A Microsoft marcou esta política como antiga; nas versões novas, as linhas de baixo completam o bloqueio."),
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Usuario, COPILOT_POLITICA, "TurnOffWindowsCopilot", Ausente, Numero(1)),
+                    par(Maquina, r"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", Ausente, Numero(1)),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "copilot-runtime",
+            nome: "Desativar o runtime do Copilot",
+            descricao: "Desliga a base que os recursos de IA do Windows usam para rodar.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, IA, "AllowCopilotRuntime", Ausente, Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "copilot-disponivel",
+            nome: "Marcar o Copilot como indisponível",
+            descricao: "O Windows passa a tratar o Copilot como não disponível nesta conta.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, r"Software\Microsoft\Windows\Shell\Copilot", "IsCopilotAvailable", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "bing-chat",
+            nome: "Tirar a elegibilidade do Bing Chat",
+            descricao: "A conta deixa de ser marcada como apta para o chat de IA do Bing.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, r"Software\Microsoft\Windows\Shell\Copilot\BingChat", "IsUserEligible", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "sugestoes-copilot",
+            nome: "Desativar as sugestões do Copilot",
+            descricao: "Param os convites do Copilot que aparecem na barra de tarefas.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, AVANCADO, "ShowCopilotNudges", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "recall",
+            nome: "Remover o Recall",
+            descricao: "Tira o Recall do Windows, o recurso que fotografa a tela para você pesquisar depois.",
+            aviso: Some("Só existe em PCs Copilot+. As capturas já salvas pelo Recall são apagadas."),
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, IA, "AllowRecallEnablement", Ausente, Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        Linha {
+            id: "recall-capturas",
+            nome: "Impedir o Recall de salvar capturas",
+            descricao: "Mesmo se o Recall existir, ele não salva mais fotos da tela.",
+            aviso: Some("Só existe em PCs Copilot+."),
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Maquina, IA, "DisableAIDataAnalysis", Ausente, Numero(1)),
+                    par(Maquina, IA, "TurnOffSavingSnapshots", Ausente, Numero(1)),
+                ],
                 ausente_ligado: true,
                 aplicar_liga: false,
                 confirmar: None,
