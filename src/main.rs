@@ -12,6 +12,7 @@ mod inicio;
 mod atualizacao;
 mod jogos;
 mod notificacoes;
+mod sons;
 mod instalador;
 mod janela;
 mod lateral;
