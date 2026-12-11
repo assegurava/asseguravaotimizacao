@@ -8,6 +8,7 @@ use crate::instalador::{Estado, Instalador, Winget};
 use crate::tela_ajustes::TelaAjustes;
 use crate::tela_hardware::TelaHardware;
 use crate::tela_inicializacao::TelaInicializacao;
+use crate::limpeza::{self, Limpador, Medida};
 use crate::{botoes, cartoes, dados, inicio, janela, lateral, moldura, seletor_cor, tema};
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -85,6 +86,9 @@ pub struct App {
     tela_ajustes: TelaAjustes,
     tela_hardware: TelaHardware,
     tela_inicializacao: TelaInicializacao,
+    limpador: Limpador,
+    /// Se a janela "Antes de limpar" está aberta.
+    confirmar_limpeza: bool,
     /// Se a janela estava em foco no quadro anterior.
     tinha_foco: bool,
     /// Cor de destaque em edição. Guardada em HSV para não perder o tom
@@ -97,6 +101,7 @@ impl eframe::App for App {
         self.conferir_ao_voltar_foco(ui.ctx());
         self.tela_hardware.ativar(self.secao == Secao::Hardware, ui.ctx());
         self.tela_inicializacao.ativar(self.secao == Secao::Inicializacao);
+        self.limpador.ativar(self.secao == Secao::Limpeza, &dados::ids_limpeza(), ui.ctx());
         let fundo = egui::Frame::new().fill(self.cor_fundo());
         egui::CentralPanel::default().frame(fundo).show(ui, |ui| self.moldura(ui));
     }
@@ -120,6 +125,8 @@ impl App {
             tela_ajustes: TelaAjustes::default(),
             tela_hardware: TelaHardware::default(),
             tela_inicializacao: TelaInicializacao::default(),
+            limpador: Limpador::default(),
+            confirmar_limpeza: false,
             tinha_foco: true,
             cor_tema: tema::destaque().into(),
         }
@@ -173,6 +180,8 @@ impl App {
             ui.scope_builder(egui::UiBuilder::new().max_rect(interior).layout(layout), |ui| {
                 if self.secao == Secao::Programas {
                     self.barra_programas(ui);
+                } else if self.secao == Secao::Limpeza {
+                    self.barra_limpeza(ui);
                 } else if let Some((botao, marcados)) = self.acao() {
                     barra_de_acao(ui, botao, marcados);
                 }
@@ -180,6 +189,9 @@ impl App {
         }
         if self.confirmar_instalacao {
             self.janela_confirmar(ui);
+        }
+        if self.confirmar_limpeza {
+            self.janela_limpeza(ui);
         }
 
         let conteudo = egui::Rect::from_min_max(
@@ -232,7 +244,12 @@ impl App {
                     }
                     // A aba Ajustes tem rolagem própria; nunca chega aqui.
                     Secao::Ajustes => {}
-                    Secao::Limpeza => cartoes::grupos(ui, dados::LIMPEZA, &mut self.limpeza),
+                    Secao::Limpeza => {
+                        let limpador = &self.limpador;
+                        cartoes::grupos_com_situacao(ui, dados::LIMPEZA, &mut self.limpeza, |item| {
+                            situacao_limpeza(limpador, item.id)
+                        });
+                    }
                     Secao::Inicializacao => self.tela_inicializacao.mostrar(ui),
                     Secao::Hardware => self.tela_hardware.mostrar(ui),
                     Secao::Configuracoes => {
@@ -391,11 +408,90 @@ impl App {
         }
     }
 
+    /// Barra de baixo da aba Limpeza: total marcado, Analisar e Limpar.
+    fn barra_limpeza(&mut self, ui: &mut egui::Ui) {
+        if self.limpador.ocupado() {
+            let limpando = dados::ids_limpeza().iter().any(|id| self.limpador.medida(id) == Some(Medida::Limpando));
+            botoes::contador(ui, if limpando { "Limpando..." } else { "Analisando..." });
+            ui.add_space(8.0);
+            ui.spinner();
+            return;
+        }
+        let total = self.limpador.total(self.limpeza.iter().copied());
+        botoes::contador(ui, &format!("Selecionados: {}  •  {}", self.limpeza.len(), limpeza::tamanho_legivel(total)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let pode = !self.limpeza.is_empty() && total > 0;
+            if botoes::principal(ui, "Limpar", pode).clicked() {
+                self.confirmar_limpeza = true;
+            }
+            ui.add_space(4.0);
+            if botoes::secundario(ui, "Analisar de novo", true)
+                .on_hover_text("Mede de novo quanto cada item ocupa.")
+                .clicked()
+            {
+                self.limpador.analisar(&dados::ids_limpeza(), ui.ctx());
+            }
+            ui.add_space(4.0);
+            if botoes::secundario(ui, "Limpar seleção", !self.limpeza.is_empty()).clicked() {
+                self.limpeza.clear();
+            }
+        });
+    }
+
+    fn janela_limpeza(&mut self, ui: &mut egui::Ui) {
+        let quadro = botoes::quadro_janela().inner_margin(18.0);
+        let mut fechar = false;
+        let mut limpar = false;
+        let resposta = egui::Modal::new(egui::Id::unique("confirmar-limpeza")).frame(quadro).show(ui.ctx(), |ui| {
+            ui.set_width(380.0);
+            ui.label(
+                egui::RichText::new("ANTES DE LIMPAR")
+                    .font(egui::FontId::new(22.0, tema::fonte_titulo()))
+                    .color(tema::destaque_claro()),
+            );
+            ui.add_space(8.0);
+            ui.label("Estes arquivos serão apagados:");
+            ui.add_space(4.0);
+            for grupo in dados::LIMPEZA {
+                for item in grupo.itens.iter().filter(|i| self.limpeza.contains(i.id)) {
+                    let tamanho = match self.limpador.medida(item.id) {
+                        Some(Medida::Tamanho(n)) => limpeza::tamanho_legivel(n),
+                        _ => "?".to_owned(),
+                    };
+                    ui.label(egui::RichText::new(format!("•  {} ({}): {tamanho}", item.nome, grupo.titulo)).strong());
+                }
+            }
+            ui.add_space(8.0);
+            ui.label(
+                egui::RichText::new("Não dá para desfazer. Arquivos em uso são pulados.")
+                    .size(13.0)
+                    .color(tema::AMARELO),
+            );
+            ui.add_space(14.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                limpar = botoes::principal(ui, "Limpar", true).clicked();
+                ui.add_space(4.0);
+                fechar = botoes::secundario(ui, "Voltar", true).clicked();
+            });
+        });
+        if resposta.should_close() {
+            fechar = true;
+        }
+        if limpar {
+            let ids: Vec<_> = std::mem::take(&mut self.limpeza).into_iter().collect();
+            self.limpador.limpar(ids, ui.ctx());
+            fechar = true;
+        }
+        if fechar {
+            self.confirmar_limpeza = false;
+        }
+    }
+
     /// Texto do botão principal e os itens marcados na tela atual.
     fn acao(&mut self) -> Option<(&'static str, &mut BTreeSet<&'static str>)> {
         match self.secao {
             Secao::Programas => Some(("Instalar", &mut self.programas)),
-            Secao::Limpeza => Some(("Analisar", &mut self.limpeza)),
+            Secao::Limpeza => Some(("Limpar", &mut self.limpeza)),
             Secao::Inicio | Secao::Ajustes | Secao::Inicializacao | Secao::Hardware | Secao::Configuracoes => None,
         }
     }
@@ -403,7 +499,7 @@ impl App {
 
 /// O que aparece na etiqueta do cartão de um programa.
 fn situacao_programa(instalador: &Instalador, id: &str) -> Option<cartoes::Situacao> {
-    let situacao = |texto, cor, travado, dica: Option<String>| cartoes::Situacao { texto, cor, travado, dica };
+    let situacao = |texto: &'static str, cor, travado, dica: Option<String>| cartoes::Situacao { texto: texto.into(), cor, travado, dica };
     match instalador.estado(id)? {
         Estado::Verificando => Some(situacao("Conferindo...", tema::TEXTO_FRACO, false, None)),
         Estado::NaoInstalado => None,
@@ -438,4 +534,26 @@ fn barra_de_acao(ui: &mut egui::Ui, botao: &str, marcados: &mut BTreeSet<&'stati
             marcados.clear();
         }
     });
+}
+
+/// Etiqueta do cartão da Limpeza: o tamanho medido, ou quanto foi liberado.
+fn situacao_limpeza(limpador: &Limpador, id: &str) -> Option<cartoes::Situacao> {
+    let situacao = |texto: String, cor, travado, dica: Option<&str>| cartoes::Situacao {
+        texto: texto.into(),
+        cor,
+        travado,
+        dica: dica.map(str::to_owned),
+    };
+    Some(match limpador.medida(id)? {
+        Medida::Medindo => situacao("Medindo...".into(), tema::TEXTO_FRACO, false, None),
+        Medida::Tamanho(0) => situacao("Vazio".into(), tema::TEXTO_FRACO, true, Some("Não há nada para limpar aqui.")),
+        Medida::Tamanho(n) => situacao(limpeza::tamanho_legivel(n), tema::AMARELO, false, None),
+        Medida::Limpando => situacao("Limpando...".into(), tema::destaque_claro(), true, None),
+        Medida::Limpo(n) => situacao(
+            format!("Liberou {}", limpeza::tamanho_legivel(n)),
+            tema::VERDE,
+            false,
+            Some("Clique em \"Analisar de novo\" para ver quanto sobrou (arquivos em uso ficam)."),
+        ),
+    })
 }

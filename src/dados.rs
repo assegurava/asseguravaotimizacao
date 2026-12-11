@@ -129,19 +129,30 @@ pub const LIMPEZA: &[Grupo] = &[
     Grupo {
         titulo: "Temporários",
         itens: &[
-            item("temp-usuario", "Do usuário", "Arquivos temporários da sua conta.", "Temporários"),
+            item("temp-usuario", "Do usuário", "Arquivos temporários que os programas deixaram na sua conta.", "Temporários"),
             item("temp-windows", "Do Windows", "Arquivos temporários do sistema.", "Temporários"),
         ],
     },
     Grupo {
         titulo: "Caches",
         itens: &[
-            item("cache-windows-update", "Windows Update", "Instaladores de atualizações já aplicadas.", "Cache"),
-            item("cache-navegadores", "Navegadores", "Cache do Chrome, Edge e Firefox.", "Cache"),
+            item("cache-windows-update", "Windows Update", "Instaladores de atualizações que já foram baixadas.", "Cache"),
+            item("cache-navegadores", "Navegadores", "Só o cache do Chrome, Edge, Brave e Firefox. Senhas, histórico e favoritos ficam.", "Cache"),
+            item("cache-miniaturas", "Miniaturas", "Miniaturas de fotos e vídeos do Explorador. São refeitas quando precisa.", "Cache"),
+            item("cache-shaders", "Shaders da placa de vídeo", "Cache de jogos do DirectX, NVIDIA e AMD. O primeiro jogo depois pode travar um pouco.", "Cache"),
         ],
     },
     Grupo {
         titulo: "Outros",
-        itens: &[item("lixeira", "Lixeira", "Esvazia a Lixeira.", "Lixeira")],
+        itens: &[
+            item("lixeira", "Lixeira", "Esvazia a Lixeira de todos os discos.", "Lixeira"),
+            item("relatorios-erro", "Relatórios de erro", "Relatórios e despejos de memória de programas que travaram.", "Relatórios"),
+            item("logs-windows", "Logs do Windows", "Registros de instalação de atualizações (CBS e DISM).", "Logs"),
+        ],
     },
 ];
+
+/// IDs de todos os itens da aba Limpeza.
+pub fn ids_limpeza() -> Vec<&'static str> {
+    LIMPEZA.iter().flat_map(|grupo| grupo.itens).map(|item| item.id).collect()
+}

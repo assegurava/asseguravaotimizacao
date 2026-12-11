@@ -15,19 +15,15 @@ const ESPACO: f32 = 12.0;
 
 /// Situação mostrada no lugar da etiqueta, como "INSTALADO" ou "NA FILA".
 pub struct Situacao {
-    pub texto: &'static str,
+    pub texto: std::borrow::Cow<'static, str>,
     pub cor: Color32,
     /// Se o cartão não pode ser marcado nesta situação.
     pub travado: bool,
     pub dica: Option<String>,
 }
 
-/// Mostra todos os grupos. `marcados` guarda os IDs dos itens marcados.
-pub fn grupos(ui: &mut egui::Ui, grupos: &[Grupo], marcados: &mut BTreeSet<&'static str>) {
-    grupos_com_situacao(ui, grupos, marcados, |_| None);
-}
-
-/// Como [`grupos`], mas cada item pode ter uma situação própria.
+/// Mostra todos os grupos. `marcados` guarda os IDs dos itens marcados, e
+/// cada item pode ter uma situação própria.
 pub fn grupos_com_situacao(
     ui: &mut egui::Ui,
     grupos: &[Grupo],
@@ -193,7 +189,7 @@ fn cartao(
     pintor.galley(corpo.left_top() + vec2(12.0, 10.0), descricao, tema::TEXTO_FRACO);
 
     match &situacao {
-        Some(s) => etiqueta(pintor, corpo, s.texto, s.cor),
+        Some(s) => etiqueta(pintor, corpo, &s.texto, s.cor),
         None => {
             let cor = match item.tom {
                 Tom::Neutro => tema::TEXTO_FRACO,

@@ -17,6 +17,7 @@ mod instalador;
 mod inicializacao;
 mod janela;
 mod lateral;
+mod limpeza;
 mod moldura;
 mod otimizacao;
 mod privacidade;
