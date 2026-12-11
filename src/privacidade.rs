@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA, DIAGNOSTICO, PESQUISA],
 };
 
 // ---------- Segurança ----------
@@ -565,6 +565,106 @@ const DIAGNOSTICO: Secao = Secao {
                     par(Usuario, r"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", Ausente, Numero(0)),
                     par(Maquina, COLETA_POLITICA, "DoNotShowFeedbackNotifications", Ausente, Numero(1)),
                 ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+    ],
+};
+
+// ---------- Pesquisa ----------
+
+const BUSCA: &str = r"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
+
+/// Interruptor de um valor de SearchSettings (1 ligado, 0 desligado).
+macro_rules! busca {
+    ($id:literal, $nome:literal, $descricao:literal, $aviso:expr, $valor:literal) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: $aviso,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, BUSCA, $valor, Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        }
+    };
+}
+
+const PESQUISA: Secao = Secao {
+    titulo: "Pesquisa",
+    filhas: &[],
+    linhas: &[
+        Linha {
+            id: "pesquisa-internet",
+            nome: "Tirar a pesquisa na internet do Iniciar",
+            descricao: "O Iniciar e a barra de tarefas param de mostrar resultados e sugestões do Bing.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[
+                    par(Usuario, r"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", Numero(1), Numero(0)),
+                    par(Usuario, BUSCA, "IsWebSuggestionsEnabled", Numero(1), Numero(0)),
+                    par(Usuario, r"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", Ausente, Numero(1)),
+                    par(Maquina, r"SOFTWARE\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", Ausente, Numero(1)),
+                ],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        busca!(
+            "historico-pesquisa",
+            "Desativar o histórico de pesquisa",
+            "O Windows para de guardar o que você pesquisa neste PC para melhorar os resultados.",
+            Some("Não apaga o histórico que já foi guardado. Para isso, use a linha de baixo."),
+            "IsDeviceSearchHistoryEnabled"
+        ),
+        Linha {
+            id: "limpar-historico",
+            nome: "Limpar o histórico de pesquisa",
+            descricao: "Abre a página do Windows com o botão \"Limpar histórico de pesquisa do dispositivo\".",
+            aviso: None,
+            controle: Controle::Abrir { texto: "Limpar histórico", endereco: "ms-settings:search-permissions" },
+        },
+        busca!(
+            "destaques-pesquisa",
+            "Desativar os destaques da pesquisa",
+            "Somem as imagens e os assuntos do dia na caixa de pesquisa.",
+            None,
+            "IsDynamicSearchBoxEnabled"
+        ),
+        busca!(
+            "sugestoes-loja",
+            "Desativar sugestões da Microsoft Store",
+            "A pesquisa para de sugerir apps da Store.",
+            None,
+            "IsStoreSuggestionsEnabled"
+        ),
+        busca!(
+            "nuvem-conta",
+            "Não pesquisar na nuvem da conta Microsoft",
+            "A pesquisa para de mostrar resultados do OneDrive, Outlook e outros serviços da sua conta.",
+            Some("Arquivos que estão só no OneDrive deixam de aparecer na pesquisa do Iniciar."),
+            "IsMSACloudSearchEnabled"
+        ),
+        busca!(
+            "nuvem-trabalho",
+            "Não pesquisar na nuvem da conta de trabalho ou escola",
+            "O mesmo, para contas corporativas ou de estudante.",
+            None,
+            "IsAADCloudSearchEnabled"
+        ),
+        Linha {
+            id: "cortana",
+            nome: "Desativar a Cortana",
+            descricao: "Desliga a assistente de voz da Microsoft.",
+            aviso: Some("No Windows 11 atual a Cortana já foi descontinuada; a opção quase não muda nada."),
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, r"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", Ausente, Numero(0))],
                 ausente_ligado: true,
                 aplicar_liga: false,
                 confirmar: None,

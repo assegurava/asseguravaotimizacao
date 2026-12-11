@@ -67,6 +67,9 @@ pub enum Controle {
     },
     /// Interruptor que liga ou desliga todos os outros da mesma seção.
     Todos,
+    /// Botão que abre uma página do app Configurações do Windows
+    /// (endereço "ms-settings:..."). Não grava nada.
+    Abrir { texto: &'static str, endereco: &'static str },
 }
 
 pub struct Linha {
@@ -109,6 +112,8 @@ pub enum Estado {
     /// `true`: a mudança está aplicada.
     Interruptor(bool),
     Lista(usize),
+    /// Linha sem estado, como um botão.
+    Nenhum,
 }
 
 // ---------- registro ----------
@@ -178,6 +183,7 @@ impl Linha {
                 });
                 Estado::Lista(escolhida.unwrap_or(*padrao))
             }
+            Controle::Abrir { .. } => Estado::Nenhum,
             // "Todos" fica aplicado só quando todas as outras estão aplicadas.
             Controle::Todos => Estado::Interruptor(secao.linhas.iter().all(|l| match &l.controle {
                 Controle::Interruptor { .. } => l.ler(secao) == Estado::Interruptor(true),
@@ -199,7 +205,7 @@ impl Linha {
                 }
                 Ok(())
             }
-            Controle::Lista { .. } => Ok(()),
+            Controle::Lista { .. } | Controle::Abrir { .. } => Ok(()),
         }
     }
 

@@ -315,6 +315,14 @@ impl TelaAjustes {
                                     acao = Some(Acao::Escolher(escolha));
                                 }
                             }
+                            (Controle::Abrir { texto, endereco }, _) => {
+                                if botoes::secundario(ui, texto, true)
+                                    .on_hover_text("Abre a página no app Configurações do Windows.")
+                                    .clicked()
+                                {
+                                    abrir_configuracoes(endereco);
+                                }
+                            }
                             (_, Some(Estado::Interruptor(aplicado))) => {
                                 let clique = interruptor(ui, aplicado);
                                 let clique = if lugar.travada {
@@ -431,6 +439,12 @@ fn aba_sessao(ui: &mut egui::Ui, titulo: &str, selecionada: bool) -> bool {
     ui.painter().rect(area, 4.0, fundo, Stroke::new(2.0, tema::CONTORNO), egui::StrokeKind::Inside);
     cartoes::texto_com_sombra(ui.painter(), area.center() - texto.size() / 2.0, texto);
     resposta.clicked()
+}
+
+/// Abre uma página do app Configurações ("ms-settings:...").
+fn abrir_configuracoes(endereco: &str) {
+    // O Explorer sabe abrir esses endereços.
+    let _ = std::process::Command::new("explorer.exe").arg(endereco).spawn();
 }
 
 /// Setinha que abre e fecha as linhas de dentro.
