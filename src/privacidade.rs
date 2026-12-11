@@ -12,7 +12,7 @@ use Raiz::{Maquina, Usuario};
 
 pub const SESSAO: Sessao = Sessao {
     titulo: "Privacidade e Segurança",
-    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA],
+    secoes: &[SEGURANCA, CONTEUDO, TELA_BLOQUEIO, GERAL, FALA, ESCRITA],
 };
 
 // ---------- Segurança ----------
@@ -299,8 +299,61 @@ const FALA: Secao = Secao {
             aplicar_liga: false,
             confirmar: None,
         },
+    },
+    Linha {
+        id: "narrador-online",
+        nome: "Desativar os serviços online do Narrador",
+        descricao: "O Narrador deixa de usar a nuvem para descrever imagens e ler títulos e links populares.",
+        aviso: Some("Só faz diferença para quem usa o Narrador, o leitor de tela do Windows."),
+        controle: Controle::Interruptor {
+            pares: &[par(Usuario, NARRADOR, "OnlineServicesEnabled", Numero(1), Numero(0))],
+            ausente_ligado: false,
+            aplicar_liga: false,
+            confirmar: None,
+        },
+    },
+    Linha {
+        id: "narrador-scripts",
+        nome: "Desativar os scripts do Narrador",
+        descricao: "O Narrador deixa de rodar scripts de automação.",
+        aviso: Some("Só faz diferença para quem usa o Narrador, o leitor de tela do Windows."),
+        controle: Controle::Interruptor {
+            pares: &[par(Usuario, NARRADOR, "ScriptingEnabled", Numero(1), Numero(0))],
+            ausente_ligado: false,
+            aplicar_liga: false,
+            confirmar: None,
+        },
     }],
 };
+
+const NARRADOR: &str = r"Software\Microsoft\Narrator\NoRoam";
+
+// ---------- Escrita e digitação ----------
+
+const ENTRADA: &str = r"Software\Microsoft\InputPersonalization";
+
+const ESCRITA: Secao = Secao {
+    titulo: "Escrita e digitação",
+    filhas: &[],
+    linhas: &[Linha {
+        id: "dicionario-pessoal",
+        nome: "Desativar o dicionário personalizado",
+        descricao: "O Windows para de aprender palavras com o que você digita e escreve à mão, e de usar seus contatos para isso.",
+        aviso: Some("O Windows pode apagar as palavras que já aprendeu. Ligar de novo não traz elas de volta."),
+        controle: Controle::Interruptor {
+            pares: &[
+                par(Usuario, ENTRADA, "RestrictImplicitTextCollection", Numero(0), Numero(1)),
+                par(Usuario, ENTRADA, "RestrictImplicitInkCollection", Numero(0), Numero(1)),
+                par(Usuario, r"Software\Microsoft\InputPersonalization\TrainedDataStore", "HarvestContacts", Numero(1), Numero(0)),
+                par(Usuario, r"Software\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy", Numero(1), Numero(0)),
+            ],
+            ausente_ligado: true,
+            aplicar_liga: false,
+            confirmar: None,
+        },
+    }],
+};
+
 // ---------- Tela de bloqueio ----------
 
 const POLITICAS_USUARIO: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\System";
