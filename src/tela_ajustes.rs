@@ -7,9 +7,9 @@ use eframe::egui::{self, Color32, Sense, Stroke, pos2, vec2};
 
 use crate::ajustes::{Ponto, Restauracao};
 use crate::otimizacao::{self, Controle, Estado, Sessao, Unidade};
-use crate::{atualizacao, botoes, cartoes, energia, jogos, privacidade, tema};
+use crate::{atualizacao, botoes, cartoes, energia, jogos, notificacoes, privacidade, tema};
 
-const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO, &jogos::SESSAO, &atualizacao::SESSAO];
+const SESSOES: &[&Sessao] = &[&privacidade::SESSAO, &energia::SESSAO, &jogos::SESSAO, &atualizacao::SESSAO, &notificacoes::SESSAO];
 
 /// Passos das setas, em minutos (0 = nunca) e em milissegundos.
 const PASSOS_MINUTOS: &[u32] = &[0, 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300];

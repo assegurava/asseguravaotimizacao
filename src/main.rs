@@ -11,6 +11,7 @@ mod hardware;
 mod inicio;
 mod atualizacao;
 mod jogos;
+mod notificacoes;
 mod instalador;
 mod janela;
 mod lateral;
