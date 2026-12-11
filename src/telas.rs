@@ -27,9 +27,9 @@ impl Secao {
         Secao::Inicio,
         Secao::Programas,
         Secao::Ajustes,
-        Secao::Limpeza,
-        Secao::Inicializacao,
         Secao::Hardware,
+        Secao::Inicializacao,
+        Secao::Limpeza,
     ];
 
     pub fn icone(self) -> egui::ImageSource<'static> {

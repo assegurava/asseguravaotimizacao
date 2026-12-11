@@ -52,10 +52,8 @@ fn main() -> eframe::Result {
 fn abrir(transparente: bool) -> eframe::Result {
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            // Tamanho único, que cabe até num notebook 1920x1080 com escala de
-            // 150% (área útil de cerca de 1280x690). O Windows aumenta tudo
-            // junto conforme a escala do monitor.
-            .with_inner_size([1000.0, 660.0])
+            // Tamanho fixo; só encolhe se a tela for pequena demais.
+            .with_inner_size(tamanho_janela())
             .with_resizable(false)
             .with_maximize_button(false)
             // Sem a barra de título do Windows: a moldura do app faz esse papel.
@@ -85,4 +83,30 @@ fn abrir(transparente: bool) -> eframe::Result {
             Ok(Box::new(telas::App::novo(transparente, &cc.egui_ctx)))
         }),
     )
+}
+
+/// Tamanho da janela, em pontos (o Windows aumenta tudo junto conforme a
+/// escala do monitor). O normal é 1280x800; numa tela pequena, como um
+/// notebook 1920x1080 com escala de 150%, encolhe para caber na área útil.
+fn tamanho_janela() -> [f32; 2] {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETWORKAREA, SystemParametersInfoW};
+
+    const NORMAL: [f32; 2] = [1280.0, 800.0];
+    const MINIMO: [f32; 2] = [1000.0, 660.0];
+    const FOLGA: f32 = 40.0;
+
+    let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    // SAFETY: o Windows preenche o RECT local.
+    let lida = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut area).cast(), 0) } != 0;
+    // SAFETY: função sem parâmetros.
+    let dpi = unsafe { GetDpiForSystem() };
+    if !lida || dpi == 0 {
+        return NORMAL;
+    }
+    let escala = dpi as f32 / 96.0;
+    let largura = (area.right - area.left) as f32 / escala - FOLGA;
+    let altura = (area.bottom - area.top) as f32 / escala - FOLGA;
+    [NORMAL[0].min(largura).max(MINIMO[0]), NORMAL[1].min(altura).max(MINIMO[1])]
 }
