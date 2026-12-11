@@ -2,7 +2,9 @@
 
 use eframe::egui::{self, Stroke, vec2};
 
-use crate::hardware::{Info, Leitura, Monitor};
+use std::sync::{Arc, Mutex};
+
+use crate::hardware::{self, Info, Leitura, Monitor, Pecas};
 use crate::{cartoes, tema};
 
 #[derive(Default)]
@@ -10,6 +12,9 @@ pub struct TelaHardware {
     info: Option<Info>,
     monitor: Monitor,
     threads_abertas: bool,
+    /// Vídeo, discos, placa-mãe e rede: lidos de novo cada vez que a aba abre.
+    pecas: Arc<Mutex<Option<Pecas>>>,
+    estava_ativo: bool,
 }
 
 impl TelaHardware {
@@ -20,6 +25,15 @@ impl TelaHardware {
         }
         let base = self.info.as_ref().map_or(0, |i| i.processador.base_mhz);
         self.monitor.ativar(ativo, ctx, base);
+        if ativo && !self.estava_ativo {
+            let (pecas, ctx) = (self.pecas.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let lidas = hardware::ler_pecas();
+                *pecas.lock().unwrap() = Some(lidas);
+                ctx.request_repaint();
+            });
+        }
+        self.estava_ativo = ativo;
     }
 
     pub fn mostrar(&mut self, ui: &mut egui::Ui) {
@@ -92,7 +106,44 @@ impl TelaHardware {
         cartoes::faixa_grupo(ui, "Memória");
         ui.add_space(8.0);
         cartao(ui, |ui| memoria(ui, info, leitura.as_ref()));
+
+        let pecas = self.pecas.lock().unwrap();
+        let Some(pecas) = pecas.as_ref() else {
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(
+                    egui::RichText::new("Lendo placa de vídeo, discos, placa-mãe e rede...")
+                        .color(tema::TEXTO_FRACO),
+                );
+            });
+            return;
+        };
+        ui.add_space(14.0);
+        cartoes::faixa_grupo(ui, "Placa de vídeo");
         ui.add_space(8.0);
+        videos(ui, pecas, leitura.as_ref());
+
+        ui.add_space(14.0);
+        cartoes::faixa_grupo(ui, "Discos");
+        ui.add_space(8.0);
+        for disco in &pecas.discos {
+            cartao(ui, |ui| self::disco(ui, disco));
+            ui.add_space(8.0);
+        }
+
+        ui.add_space(6.0);
+        cartoes::faixa_grupo(ui, "Placa-mãe");
+        ui.add_space(8.0);
+        cartao(ui, |ui| placa(ui, &pecas.placa));
+
+        ui.add_space(14.0);
+        cartoes::faixa_grupo(ui, "Rede");
+        ui.add_space(8.0);
+        for rede in &pecas.redes {
+            cartao(ui, |ui| self::rede(ui, rede, leitura.as_ref()));
+            ui.add_space(8.0);
+        }
     }
 }
 
@@ -348,4 +399,229 @@ fn rotulo(ui: &mut egui::Ui, nome: &str) {
             ui.label(egui::RichText::new(nome).color(tema::TEXTO_FRACO));
         },
     );
+}
+
+fn titulo(ui: &mut egui::Ui, texto: &str) {
+    ui.label(
+        egui::RichText::new(texto)
+            .size(17.0)
+            .color(tema::TEXTO)
+            .strong(),
+    );
+    ui.add_space(6.0);
+}
+
+fn indisponivel(ui: &mut egui::Ui, nome: &str, dica: &str) {
+    ui.horizontal(|ui| {
+        rotulo(ui, nome);
+        ui.label(egui::RichText::new("Não disponível").color(tema::TEXTO_FRACO))
+            .on_hover_text(dica);
+    });
+}
+
+fn gb(bytes: u64) -> String {
+    format!(
+        "{} GB",
+        decimal(bytes as f64 / (1024.0 * 1024.0 * 1024.0), 1)
+    )
+}
+
+/// Tamanho de disco como o fabricante anuncia (1 GB = 1000³ bytes).
+fn gb_fabricante(bytes: u64) -> String {
+    let gb = bytes as f64 / 1e9;
+    if gb >= 1000.0 {
+        format!("{} TB", decimal(gb / 1000.0, 1))
+    } else {
+        format!("{gb:.0} GB")
+    }
+}
+
+fn por_segundo(bytes: f64) -> String {
+    if bytes >= 1024.0 * 1024.0 {
+        format!("{} MB/s", decimal(bytes / (1024.0 * 1024.0), 1))
+    } else {
+        format!("{} KB/s", decimal(bytes / 1024.0, 1))
+    }
+}
+
+fn videos(ui: &mut egui::Ui, pecas: &Pecas, leitura: Option<&Leitura>) {
+    let mut nvidia = 0;
+    for video in pecas
+        .videos
+        .iter()
+        .filter(|v| !hardware::video_virtual(&v.nome))
+    {
+        // As placas NVIDIA aparecem na mesma ordem no Windows e no driver.
+        let gpu = if video.nome.to_ascii_lowercase().contains("nvidia") {
+            nvidia += 1;
+            leitura.and_then(|l| l.gpus.get(nvidia - 1))
+        } else {
+            None
+        };
+        cartao(ui, |ui| {
+            titulo(ui, &video.nome);
+            ui.horizontal_wrapped(|ui| {
+                if !video.driver.is_empty() {
+                    etiqueta(ui, "Driver", &video.driver);
+                }
+                if let Some((l, a, hz)) = video.resolucao {
+                    etiqueta(ui, "Tela", &format!("{l}×{a} · {hz} Hz"));
+                }
+                if let Some((_, total)) = gpu.and_then(|g| g.memoria) {
+                    etiqueta(ui, "Memória", &gb(total));
+                }
+            });
+            ui.add_space(10.0);
+            let Some(g) = gpu else {
+                ui.label(
+                    egui::RichText::new(
+                        "O uso e a temperatura só aparecem em placas NVIDIA, pelo driver delas.",
+                    )
+                    .size(12.5)
+                    .color(tema::TEXTO_FRACO),
+                );
+                return;
+            };
+            if let Some(u) = g.uso {
+                medida(ui, "Uso", &format!("{u}%"), Some(f64::from(u) / 100.0));
+            }
+            match g.temperatura {
+                Some(t) => medida(
+                    ui,
+                    "Temperatura",
+                    &format!("{t} °C"),
+                    Some(f64::from(t) / 100.0),
+                ),
+                None => indisponivel(ui, "Temperatura", "O driver não informou a temperatura."),
+            }
+            if let Some((usada, total)) = g.memoria {
+                let fracao = usada as f64 / total.max(1) as f64;
+                medida(
+                    ui,
+                    "Memória de vídeo",
+                    &format!("{} de {}", gb(usada), gb(total)),
+                    Some(fracao),
+                );
+            }
+            if let Some(c) = g.clock {
+                medida(ui, "Clock do chip", &format!("{c} MHz"), None);
+            }
+            if let Some(c) = g.clock_memoria {
+                medida(ui, "Clock da memória", &format!("{c} MHz"), None);
+            }
+            if let Some(v) = g.ventoinha {
+                medida(
+                    ui,
+                    "Ventoinha",
+                    &format!("{v}%"),
+                    Some(f64::from(v) / 100.0),
+                );
+            }
+            if let Some(w) = g.watts {
+                medida(ui, "Consumo", &format!("{} W", decimal(w, 1)), None);
+            }
+        });
+        ui.add_space(8.0);
+    }
+}
+
+fn disco(ui: &mut egui::Ui, disco: &hardware::Disco) {
+    titulo(ui, &disco.nome);
+    ui.horizontal_wrapped(|ui| {
+        if !disco.midia.is_empty() {
+            etiqueta(ui, "Tipo", &disco.midia);
+        }
+        if !disco.barramento.is_empty() {
+            etiqueta(ui, "Conexão", &disco.barramento);
+        }
+        etiqueta(ui, "Capacidade", &gb_fabricante(disco.tamanho));
+    });
+    ui.add_space(10.0);
+    let sem_dado = "O disco não informou este dado ao Windows.";
+    match disco.temperatura {
+        Some(t) => medida(ui, "Temperatura", &format!("{t} °C"), None),
+        None => indisponivel(ui, "Temperatura", sem_dado),
+    }
+    if !disco.saude.is_empty() {
+        medida(ui, "Saúde", &disco.saude, None);
+    }
+    if let Some(d) = disco.desgaste {
+        medida(ui, "Desgaste", &format!("{d}%"), Some(f64::from(d) / 100.0));
+    }
+    if let Some(h) = disco.horas_ligado {
+        medida(ui, "Tempo ligado", &format!("{h} horas"), None);
+    }
+    ui.add_space(6.0);
+    if disco.particoes.is_empty() {
+        ui.label(
+            egui::RichText::new("Sem letra no Windows (nenhuma partição aparece no Explorador).")
+                .size(12.5)
+                .color(tema::TEXTO_FRACO),
+        );
+    }
+    for p in &disco.particoes {
+        let nome = if p.rotulo.is_empty() {
+            format!("{}:", p.letra)
+        } else {
+            format!("{}: ({})", p.letra, p.rotulo)
+        };
+        let usado = p.tamanho.saturating_sub(p.livre);
+        let fracao = usado as f64 / p.tamanho.max(1) as f64;
+        medida(
+            ui,
+            &nome,
+            &format!("{} livres de {} · {}", gb(p.livre), gb(p.tamanho), p.sistema),
+            Some(fracao),
+        );
+    }
+}
+
+fn placa(ui: &mut egui::Ui, placa: &hardware::Placa) {
+    titulo(ui, &format!("{} {}", placa.fabricante, placa.modelo));
+    ui.horizontal_wrapped(|ui| {
+        if !placa.bios_fabricante.is_empty() {
+            etiqueta(ui, "BIOS", &placa.bios_fabricante);
+        }
+        if !placa.bios_versao.is_empty() {
+            etiqueta(ui, "Versão", &placa.bios_versao);
+        }
+        if !placa.bios_data.is_empty() {
+            etiqueta(ui, "Data", &placa.bios_data);
+        }
+    });
+}
+
+fn rede(ui: &mut egui::Ui, rede: &hardware::Rede, leitura: Option<&Leitura>) {
+    titulo(ui, &rede.descricao);
+    ui.horizontal_wrapped(|ui| {
+        etiqueta(ui, "Nome", &rede.nome);
+        etiqueta(
+            ui,
+            "Situação",
+            if rede.conectada {
+                "Conectada"
+            } else {
+                "Desconectada"
+            },
+        );
+        if rede.conectada && !rede.velocidade.is_empty() {
+            etiqueta(ui, "Conexão", &rede.velocidade);
+        }
+    });
+    if !rede.conectada {
+        return;
+    }
+    ui.add_space(10.0);
+    let contador = hardware::nome_contador_rede(&rede.descricao);
+    match leitura.and_then(|l| l.rede.iter().find(|(n, _, _)| *n == contador)) {
+        Some((_, recebidos, enviados)) => {
+            medida(ui, "Recebendo", &por_segundo(*recebidos), None);
+            medida(ui, "Enviando", &por_segundo(*enviados), None);
+        }
+        None => indisponivel(
+            ui,
+            "Tráfego",
+            "O Windows não mostrou o tráfego desta placa.",
+        ),
+    }
 }

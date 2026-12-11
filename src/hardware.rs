@@ -215,6 +215,10 @@ pub struct Leitura {
     pub threads: Vec<(f64, f64)>,
     pub memoria_total: u64,
     pub memoria_usada: u64,
+    /// Placas NVIDIA, na ordem do driver.
+    pub gpus: Vec<Gpu>,
+    /// (placa de rede como o Windows chama nos contadores, bytes/s recebidos, enviados).
+    pub rede: Vec<(String, f64, f64)>,
 }
 
 /// Lê o uso e a velocidade a cada segundo, enquanto `ativo` estiver ligado.
@@ -250,6 +254,7 @@ fn medir(
     let Some(contadores) = Contadores::abrir() else {
         return;
     };
+    let nvml = Nvml::carregar();
     loop {
         if !ativo.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(300));
@@ -291,6 +296,24 @@ fn medir(
             leitura.memoria_usada = memoria.ullTotalPhys - memoria.ullAvailPhys;
         }
 
+        if let Some(nvml) = &nvml {
+            leitura.gpus = nvml.ler();
+        }
+        if let (Some(rx), Some(tx)) = (contadores.recebidos, contadores.enviados) {
+            let enviados = contadores.valores(tx);
+            leitura.rede = contadores
+                .valores(rx)
+                .into_iter()
+                .map(|(nome, r)| {
+                    let e = enviados
+                        .iter()
+                        .find(|(n, _)| *n == nome)
+                        .map_or(0.0, |(_, e)| *e);
+                    (nome, r, e)
+                })
+                .collect();
+        }
+
         *saida.lock().unwrap() = Some(leitura);
         ctx.request_repaint();
     }
@@ -301,6 +324,8 @@ struct Contadores {
     consulta: isize,
     desempenho: isize,
     uso: isize,
+    recebidos: Option<isize>,
+    enviados: Option<isize>,
 }
 
 fn largo(texto: &str) -> Vec<u16> {
@@ -326,6 +351,9 @@ impl Contadores {
                 consulta: consulta as isize,
                 desempenho: desempenho as isize,
                 uso: uso as isize,
+                recebidos: adicionar(r"\Network Interface(*)\Bytes Received/sec")
+                    .map(|c| c as isize),
+                enviados: adicionar(r"\Network Interface(*)\Bytes Sent/sec").map(|c| c as isize),
             })
         }
     }
@@ -377,4 +405,294 @@ impl Contadores {
                 .collect()
         }
     }
+}
+
+// ---------- placa de vídeo NVIDIA ----------
+
+#[derive(Clone, Default)]
+pub struct Gpu {
+    /// Em °C.
+    pub temperatura: Option<u32>,
+    /// Uso do chip, em %.
+    pub uso: Option<u32>,
+    /// Memória de vídeo usada e total, em bytes.
+    pub memoria: Option<(u64, u64)>,
+    /// Clock do chip e da memória, em MHz.
+    pub clock: Option<u32>,
+    pub clock_memoria: Option<u32>,
+    /// Ventoinha, em %.
+    pub ventoinha: Option<u32>,
+    /// Consumo, em watts.
+    pub watts: Option<f64>,
+}
+
+type Dispositivo = *mut std::ffi::c_void;
+type FnInit = unsafe extern "C" fn() -> i32;
+type FnContar = unsafe extern "C" fn(*mut u32) -> i32;
+type FnPegar = unsafe extern "C" fn(u32, *mut Dispositivo) -> i32;
+type FnU32 = unsafe extern "C" fn(Dispositivo, *mut u32) -> i32;
+type FnU32Tipo = unsafe extern "C" fn(Dispositivo, u32, *mut u32) -> i32;
+type FnUso = unsafe extern "C" fn(Dispositivo, *mut [u32; 2]) -> i32;
+type FnMemoria = unsafe extern "C" fn(Dispositivo, *mut [u64; 3]) -> i32;
+
+/// Biblioteca da NVIDIA que vem com o driver (nvml.dll). Carregada na hora;
+/// em PCs sem placa NVIDIA, simplesmente não existe.
+struct Nvml {
+    contar: FnContar,
+    pegar: FnPegar,
+    temperatura: FnU32Tipo,
+    uso: FnUso,
+    memoria: FnMemoria,
+    clock: FnU32Tipo,
+    ventoinha: FnU32,
+    consumo: FnU32,
+}
+
+impl Nvml {
+    fn carregar() -> Option<Self> {
+        use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+        // SAFETY: as funções são da API pública da NVML, com as assinaturas da documentação.
+        unsafe {
+            let dll = LoadLibraryW(largo("nvml.dll").as_ptr());
+            if dll.is_null() {
+                return None;
+            }
+            macro_rules! funcao {
+                ($nome:literal) => {
+                    std::mem::transmute(GetProcAddress(dll, concat!($nome, "\0").as_ptr())?)
+                };
+            }
+            let iniciar: FnInit = funcao!("nvmlInit_v2");
+            if iniciar() != 0 {
+                return None;
+            }
+            Some(Self {
+                contar: funcao!("nvmlDeviceGetCount_v2"),
+                pegar: funcao!("nvmlDeviceGetHandleByIndex_v2"),
+                temperatura: funcao!("nvmlDeviceGetTemperature"),
+                uso: funcao!("nvmlDeviceGetUtilizationRates"),
+                memoria: funcao!("nvmlDeviceGetMemoryInfo"),
+                clock: funcao!("nvmlDeviceGetClockInfo"),
+                ventoinha: funcao!("nvmlDeviceGetFanSpeed"),
+                consumo: funcao!("nvmlDeviceGetPowerUsage"),
+            })
+        }
+    }
+
+    fn ler(&self) -> Vec<Gpu> {
+        let mut placas = Vec::new();
+        // SAFETY: ponteiros para variáveis locais; o dispositivo vem da própria NVML.
+        unsafe {
+            let mut quantas = 0;
+            if (self.contar)(&mut quantas) != 0 {
+                return placas;
+            }
+            for i in 0..quantas {
+                let mut d: Dispositivo = std::ptr::null_mut();
+                if (self.pegar)(i, &mut d) != 0 {
+                    continue;
+                }
+                let u32_de = |f: &dyn Fn(*mut u32) -> i32| {
+                    let mut v = 0;
+                    (f(&mut v) == 0).then_some(v)
+                };
+                let mut uso = [0u32; 2];
+                let mut memoria = [0u64; 3]; // total, livre, usada
+                placas.push(Gpu {
+                    temperatura: u32_de(&|v| (self.temperatura)(d, 0, v)),
+                    uso: ((self.uso)(d, &mut uso) == 0).then_some(uso[0]),
+                    memoria: ((self.memoria)(d, &mut memoria) == 0)
+                        .then_some((memoria[2], memoria[0])),
+                    clock: u32_de(&|v| (self.clock)(d, 0, v)),
+                    clock_memoria: u32_de(&|v| (self.clock)(d, 2, v)),
+                    ventoinha: u32_de(&|v| (self.ventoinha)(d, v)),
+                    watts: u32_de(&|v| (self.consumo)(d, v)).map(|mw| f64::from(mw) / 1000.0),
+                });
+            }
+        }
+        placas
+    }
+}
+
+// ---------- discos, placa-mãe, vídeo e rede (lidos ao abrir a aba) ----------
+
+#[derive(Default)]
+pub struct Placa {
+    pub fabricante: String,
+    pub modelo: String,
+    pub bios_fabricante: String,
+    pub bios_versao: String,
+    pub bios_data: String,
+}
+
+pub struct Video {
+    pub nome: String,
+    pub driver: String,
+    pub resolucao: Option<(u32, u32, u32)>,
+}
+
+pub struct Particao {
+    pub letra: String,
+    pub rotulo: String,
+    pub sistema: String,
+    pub tamanho: u64,
+    pub livre: u64,
+}
+
+pub struct Disco {
+    pub numero: String,
+    pub nome: String,
+    /// SSD, HDD ou vazio quando o Windows não sabe.
+    pub midia: String,
+    pub barramento: String,
+    pub tamanho: u64,
+    pub temperatura: Option<u32>,
+    /// Desgaste do SSD, em %.
+    pub desgaste: Option<u32>,
+    pub saude: String,
+    pub horas_ligado: Option<u64>,
+    pub particoes: Vec<Particao>,
+}
+
+pub struct Rede {
+    pub nome: String,
+    pub descricao: String,
+    pub velocidade: String,
+    pub conectada: bool,
+}
+
+#[derive(Default)]
+pub struct Pecas {
+    pub placa: Placa,
+    pub videos: Vec<Video>,
+    pub discos: Vec<Disco>,
+    pub redes: Vec<Rede>,
+}
+
+/// Lê pelo PowerShell (as informações vêm do mesmo lugar do Gerenciador de
+/// Dispositivos e do Gerenciamento de Disco). Leva um ou dois segundos.
+pub fn ler_pecas() -> Pecas {
+    use std::os::windows::process::CommandExt;
+    const SEM_JANELA: u32 = 0x0800_0000;
+    const SCRIPT: &str = r#"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+$b = Get-CimInstance Win32_BaseBoard; $bi = Get-CimInstance Win32_BIOS
+$data = if ($bi.ReleaseDate) { $bi.ReleaseDate.ToString('dd/MM/yyyy') }
+"PLACA`t$($b.Manufacturer)`t$($b.Product)`t$($bi.Manufacturer)`t$($bi.SMBIOSBIOSVersion)`t$data"
+Get-CimInstance Win32_VideoController | ForEach-Object { "VIDEO`t$($_.Name)`t$($_.DriverVersion)`t$($_.CurrentHorizontalResolution)`t$($_.CurrentVerticalResolution)`t$($_.CurrentRefreshRate)" }
+Get-PhysicalDisk | ForEach-Object { $r = $_ | Get-StorageReliabilityCounter; "DISCO`t$($_.DeviceId)`t$($_.FriendlyName)`t$($_.MediaType)`t$($_.BusType)`t$($_.Size)`t$($r.Temperature)`t$($r.Wear)`t$($_.HealthStatus)`t$($r.PowerOnHours)" }
+Get-Partition | Where-Object DriveLetter | ForEach-Object { $v = $_ | Get-Volume; "PARTICAO`t$($_.DiskNumber)`t$($_.DriveLetter)`t$($v.FileSystemLabel)`t$($v.FileSystem)`t$($v.Size)`t$($v.SizeRemaining)" }
+Get-NetAdapter -Physical | ForEach-Object { "REDE`t$($_.Name)`t$($_.InterfaceDescription)`t$($_.LinkSpeed)`t$($_.Status)" }
+"#;
+    let saida = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .creation_flags(SEM_JANELA)
+        .output();
+    let Ok(saida) = saida else {
+        return Pecas::default();
+    };
+    let texto = String::from_utf8_lossy(&saida.stdout);
+
+    let mut pecas = Pecas::default();
+    let mut particoes = Vec::new();
+    for linha in texto.lines() {
+        let c: Vec<&str> = linha
+            .trim_end_matches('\r')
+            .split('\t')
+            .map(str::trim)
+            .collect();
+        let campo = |n: usize| c.get(n).copied().unwrap_or("").to_owned();
+        let numero = |n: usize| c.get(n).and_then(|t| t.parse::<u64>().ok());
+        match c[0] {
+            "PLACA" => {
+                pecas.placa = Placa {
+                    fabricante: campo(1),
+                    modelo: campo(2),
+                    bios_fabricante: campo(3),
+                    bios_versao: campo(4),
+                    bios_data: campo(5),
+                }
+            }
+            "VIDEO" => {
+                let resolucao = match (numero(3), numero(4), numero(5)) {
+                    (Some(l), Some(a), Some(hz)) => Some((l as u32, a as u32, hz as u32)),
+                    _ => None,
+                };
+                pecas.videos.push(Video {
+                    nome: campo(1),
+                    driver: campo(2),
+                    resolucao,
+                });
+            }
+            "DISCO" => pecas.discos.push(Disco {
+                numero: campo(1),
+                nome: campo(2),
+                midia: match campo(3).as_str() {
+                    "SSD" => "SSD".into(),
+                    "HDD" => "HD".into(),
+                    _ => String::new(),
+                },
+                barramento: campo(4),
+                tamanho: numero(5).unwrap_or(0),
+                temperatura: numero(6).filter(|&t| t > 0).map(|t| t as u32),
+                desgaste: numero(7).map(|d| d as u32),
+                saude: match campo(8).as_str() {
+                    "Healthy" => "Boa".into(),
+                    "Warning" => "Atenção".into(),
+                    "Unhealthy" => "Ruim".into(),
+                    _ => String::new(),
+                },
+                horas_ligado: numero(9).filter(|&h| h > 0),
+                particoes: Vec::new(),
+            }),
+            "PARTICAO" => particoes.push((
+                campo(1),
+                Particao {
+                    letra: campo(2),
+                    rotulo: campo(3),
+                    sistema: campo(4),
+                    tamanho: numero(5).unwrap_or(0),
+                    livre: numero(6).unwrap_or(0),
+                },
+            )),
+            "REDE" => pecas.redes.push(Rede {
+                nome: campo(1),
+                descricao: campo(2),
+                velocidade: campo(3),
+                conectada: campo(4) == "Up",
+            }),
+            _ => {}
+        }
+    }
+    for (disco, particao) in particoes {
+        if let Some(d) = pecas.discos.iter_mut().find(|d| d.numero == disco) {
+            d.particoes.push(particao);
+        }
+    }
+    pecas.discos.sort_by(|a, b| a.numero.cmp(&b.numero));
+    pecas
+}
+
+/// Placas de vídeo virtuais (Parsec, área de trabalho remota etc.) ficam de fora.
+pub fn video_virtual(nome: &str) -> bool {
+    let nome = nome.to_ascii_lowercase();
+    [
+        "virtual",
+        "parsec",
+        "basic display",
+        "remote",
+        "mirror",
+        "indirect",
+    ]
+    .iter()
+    .any(|v| nome.contains(v))
+}
+
+/// O nome da placa de rede nos contadores troca alguns caracteres.
+pub fn nome_contador_rede(descricao: &str) -> String {
+    descricao
+        .replace('(', "[")
+        .replace(')', "]")
+        .replace(['#', '/', '\\'], "_")
 }
