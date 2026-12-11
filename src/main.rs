@@ -9,6 +9,7 @@ mod dados;
 mod energia;
 mod hardware;
 mod inicio;
+mod jogos;
 mod instalador;
 mod janela;
 mod lateral;
