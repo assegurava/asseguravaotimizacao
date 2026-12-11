@@ -865,5 +865,110 @@ const IA_WINDOWS: Secao = Secao {
                 confirmar: None,
             },
         },
+        politica_ia!(
+            "clique-para-fazer",
+            "Desativar a Ação com um clique",
+            "Some o Click to Do, que analisa o que está na tela e sugere ações com IA.",
+            None,
+            IA,
+            "DisableClickToDo"
+        ),
+        politica_ia!(
+            "agente-configuracoes",
+            "Desativar o agente do app Configurações",
+            "A pesquisa do Configurações deixa de usar o agente de IA.",
+            Some("Pela documentação, só vale nas edições Enterprise e Education."),
+            IA,
+            "DisableSettingsAgent"
+        ),
+        Linha {
+            id: "insights-digitacao",
+            nome: "Desativar os insights de digitação",
+            descricao: "O Windows para de analisar sua digitação para mostrar estatísticas e sugestões.",
+            aviso: None,
+            controle: Controle::Interruptor {
+                pares: &[par(Usuario, r"Software\Microsoft\Input\Settings", "InsightsEnabled", Numero(1), Numero(0))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        },
+        politica_ia!(
+            "paint-criador",
+            "Desativar o Criador de Imagens no Paint",
+            "Some o botão que cria imagens com IA a partir de um texto.",
+            None,
+            PAINT,
+            "DisableImageCreator"
+        ),
+        politica_ia!(
+            "paint-cocriador",
+            "Desativar o Cocriador no Paint",
+            "Some o recurso que transforma o seu desenho com IA.",
+            None,
+            PAINT,
+            "DisableCocreator"
+        ),
+        politica_ia!(
+            "paint-preenchimento",
+            "Desativar o preenchimento generativo no Paint",
+            "Some o recurso que preenche uma área da imagem com IA.",
+            None,
+            PAINT,
+            "DisableGenerativeFill"
+        ),
+        politica_ia!(
+            "bloco-notas",
+            "Desativar a IA do Bloco de Notas",
+            "Somem os recursos de IA do Bloco de Notas, como reescrever e resumir texto.",
+            None,
+            r"SOFTWARE\Policies\WindowsNotepad",
+            "DisableAIFeatures"
+        ),
+        permissao!(
+            "ia-generativa",
+            "Bloquear o acesso dos apps à IA generativa",
+            "Os apps deixam de poder usar a geração de texto e imagens do Windows.",
+            None,
+            "generativeAI",
+            None
+        ),
+        permissao!(
+            "modelos-ia",
+            "Bloquear o acesso aos modelos de IA do sistema",
+            "Os apps deixam de poder usar os modelos de IA que vêm com o Windows.",
+            Some("Para o \"Extrair texto\" da Ferramenta de Captura e outros recursos que leem texto de imagens."),
+            "systemAIModels",
+            None
+        ),
+        politica_ia!(
+            "conteudo-conta",
+            "Desativar o conteúdo da conta Microsoft",
+            "O Windows para de mostrar sugestões da nuvem ligadas à sua conta, no Iniciar e no Explorador.",
+            None,
+            r"SOFTWARE\Policies\Microsoft\Windows\CloudContent",
+            "DisableConsumerAccountStateContent"
+        ),
     ],
 };
+
+const PAINT: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint";
+
+/// Política do PC que desliga um recurso quando vale 1 (sem ela, fica ligado).
+macro_rules! politica_ia {
+    ($id:literal, $nome:literal, $descricao:literal, $aviso:expr, $chave:expr, $valor:literal) => {
+        Linha {
+            id: $id,
+            nome: $nome,
+            descricao: $descricao,
+            aviso: $aviso,
+            controle: Controle::Interruptor {
+                pares: &[par(Maquina, $chave, $valor, Ausente, Numero(1))],
+                ausente_ligado: true,
+                aplicar_liga: false,
+                confirmar: None,
+            },
+        }
+    };
+}
+use politica_ia;
