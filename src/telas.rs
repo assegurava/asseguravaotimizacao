@@ -266,6 +266,12 @@ impl App {
                         cartoes::faixa_grupo(ui, "Sobre");
                         ui.add_space(8.0);
                         ui.label(
+                            egui::RichText::new(concat!("Assegurava Optimizer v", env!("CARGO_PKG_VERSION"), "  •  licença MIT"))
+                                .color(tema::TEXTO)
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
                             egui::RichText::new(
                                 "Os nomes e logotipos dos programas pertencem às respectivas \
                                  empresas e aparecem aqui só para identificar cada programa. \

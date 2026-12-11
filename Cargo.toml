@@ -1,6 +1,9 @@
 [package]
 name = "pos-instalacao"
-version = "0.1.0"
+version = "1.0.0"
+description = "Otimizador para Windows 10 e 11: ajustes, limpeza, inicialização e informações do PC."
+license = "MIT"
+repository = "https://github.com/assegurava/asseguravaotimizacao"
 edition = "2024"
 
 [dependencies]

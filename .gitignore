@@ -2,3 +2,6 @@
 /target/
 *.exe
 *.pdb
+
+# Arquivos do Release (sobem pelo site, não pelo Git)
+/release/
